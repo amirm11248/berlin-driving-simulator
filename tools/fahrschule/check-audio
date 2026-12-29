@@ -1,0 +1,13 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+mkdir -p ../.build
+for lib in "${CONAN_HOME:-$HOME/.cache/fahrschule-conan}"/p/b/opena*/p/lib/libopenal.a; do
+ if [[ -f "$lib" ]]; then
+    clang++ -std=c++17 -Isource/main/training -I"$(dirname "$lib")/../include" tools/fahrschule/audio.cpp "$lib" \
+      -framework CoreAudio -framework AudioToolbox -framework CoreFoundation -framework AudioUnit -o ../.build/drive-audio
+    exec ../.build/drive-audio
+ fi
+done
+echo 'Build the game first to install OpenAL Soft.' >&2
+exit 1

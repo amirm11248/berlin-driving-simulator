@@ -2,7 +2,9 @@
         auto r=direction.crossProduct(y);
         box(foot-x*.04f-z*.04f,.08f,height,.08f,glass);
         image(4,foot-direction*.09f+y*(height-width*.5f)-r*(width*.5f),r*width,y*width,
-              (tile%4)*.25f,(tile/4)*.25f,.25f,.25f,C(1,1,1));
+              (tile%4)*.25f,(tile/4)*.125f,.25f,.125f,C(1,1,1));
+        image(4,foot-direction*.045f+y*(height-width*.5f)-r*(width*.5f),r*width,y*width,
+              (tile%4)*.25f,.5f+(tile/4)*.125f,.25f,.125f,C(1,1,1));
     }
     void garage(){
         // Terrain supplies the floor. Retaining walls keep cars on the ramps.
@@ -50,9 +52,27 @@
             for(float end:{-1.f,1.f}){
                 V c=a+f*(end*(h+.025f))+r*(side*.91f)+y*.59f;
                 face(c-r*.14f,r*.28f,y*.16f,hazards?C(1,.5,0):end>0?paint:C(braking?1:.53,0,0));
-                if(!rail)face(a+f*(end*(h-1.6f)-.43f)+r*(side*1.24f),f*.86f,y*.83f,dark);
+                if(!rail){
+                    V hub=a+f*(end*(h-1.6f))+r*(side*1.26f)+y*.44f;
+                    for(int i=0;i<16;i++){
+                        auto spoke=[&](int n){return f*std::cos(n*.392699f)+y*std::sin(n*.392699f);};
+                        auto k=mesh->getCurrentVertexCount();
+                        V u=spoke(i),v=spoke(i+1);
+                        for(V q:{hub,hub+u*.24f,hub+v*.24f,hub+u*.45f,hub+v*.45f}){
+                            mesh->position(q);mesh->colour(q.distance(hub)>.25f?dark:kerb);
+                        }
+                        mesh->triangle(k,k+1,k+2);mesh->quad(k+1,k+2,k+4,k+3);
+                    }
+                }
             }
             face(a+r*1.24f+f*(side*(h-2)-.5f)+y*.25f,f,y*2.18f,dark);
+        }
+        // Roof display and body trim stand clear of the window faces.
+        for(float end:{-1.f,1.f}){
+            V head=a+f*(end*(h+.04f))+y*2.15f;
+            face(head-r*.99f,r*1.98f,y*.29f,dark);
+            for(int i=0;i<9;i++)
+                face(head+r*(-.77f+i*.17f)+f*(end*.02f)+y*.08f,r*.12f,y*.09f,C(.98,.67,.24));
         }
         if(rail){
             panel(-3,2.84,1.7,.32,6,kerb);

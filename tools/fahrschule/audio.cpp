@@ -1,0 +1,43 @@
+// Render through the same OpenAL Soft mixer as the game without audio hardware.
+#define AL_ALEXT_PROTOTYPES
+#define USE_OPENAL
+#include <AL/alext.h>
+#include <cassert>
+#include <cstdio>
+#include <vector>
+#include "School.h"
+#include "Cabin.h"
+int main(){
+    auto device=alcLoopbackOpenDeviceSOFT(nullptr);
+    assert(device);
+    const ALCint attrs[]={ALC_FORMAT_CHANNELS_SOFT,ALC_STEREO_SOFT,
+        ALC_FORMAT_TYPE_SOFT,ALC_SHORT_SOFT,ALC_FREQUENCY,44100,0};
+    auto context=alcCreateContext(device,attrs);
+    assert(context&&alcMakeContextCurrent(context));
+    School::Cabin cabin;
+    auto render=[&](float brake,float speed,bool indicator){
+        cabin.update(.1f,brake,speed,indicator,false);
+        short samples[8820];
+        alcRenderSamplesSOFT(device,samples,4410);
+        assert(alGetError()==AL_NO_ERROR&&alcGetError(device)==ALC_NO_ERROR);
+        double energy=0;
+        for(auto s:samples)energy+=double(s)*s;
+        return std::sqrt(energy/8820);
+    };
+    double rest=render(1,0,false),rolling=render(0,30,false);
+    double light=render(.2f,30,false),hard=render(1,30,false);
+    render(0,0,false);
+    double stopped=render(0,0,false),click=render(0,0,true);
+    cabin.volume=0;
+    render(1,30,false);
+    double muted=render(1,30,true);
+    printf("RMS rest %.1f rolling %.1f light %.1f full %.1f stopped %.1f indicator %.1f muted %.1f\n",
+           rest,rolling,light,hard,stopped,click,muted);
+    assert(rest<2&&rolling<2&&stopped<2&&muted<2);
+    assert(light>20&&hard>2*light&&click>20);
+    cabin.close();
+    alcMakeContextCurrent(nullptr);
+    alcDestroyContext(context);
+    alcCloseDevice(device);
+    puts("PASS OpenAL loopback brake pressure, silence and indicator click");
+}

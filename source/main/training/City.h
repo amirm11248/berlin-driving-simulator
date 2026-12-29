@@ -199,6 +199,14 @@ struct District{
                 building(a+x*19+z*12,90,13,i+j);
             }
         }
+        // Close distant sight lines beyond the outer streets.
+        for(int i=0;i<36;i++){
+            float pos=46+i*33;
+            for(float edge:{19.f,1242.f}){
+                building({pos,0,edge},32.8f,18,i+1);
+                building({edge,0,pos},18,32.8f,i+4);
+            }
+        }
         // Each camera can cull parked vehicles and kerbs one street at a time.
         auto core=mesh;
         for(int i=0;i<=9;i++)for(int j=0;j<9;j++)for(int turn:{0,1}){

@@ -52,3 +52,13 @@ Relevant German road rules include [speed](https://www.gesetze-im-internet.de/st
 Run `tools/fahrschule/test` for portable checks. After building, run `tools/fahrschule/check-city` for native captures, the 180-second traffic simulation, gear sequence, stop and OpenAL checks. Run `tools/fahrschule/smoke left`, `right` and `recovery` separately. For the emergency stop and stability tests use `SCHULE_PAD=accord tools/fahrschule/smoke abs` and repeat with `swerve`. Native tests share a separate automation home, so run them sequentially. Results stay in the sibling .build directory.
 
 The sign atlas is included. To regenerate it, run tools/fahrschule/signs.py with Python and Pillow on macOS. See [asset provenance](evidence.md) and [upstream revisions](baseline.md). Third-party mod archives and local captures are excluded from this repository.
+
+## Local test coverage
+
+Run `tools/fahrschule/check-audio` after building to render the two synthesized cabin effects into an OpenAL Soft loopback device. It checks that harder braking increases the output, that a stationary car has no brake effect, that the indicator produces a click and that muting suppresses both effects. This does not test the speakers, headphones or system volume.
+
+Run `tools/fahrschule/check-starts` separately to open the other six launchers with a stationary sequence of manual shifts. The captures and logs are written outside the checkout alongside the city test results.
+
+On the development M1, the 5,400-step stationary traffic check recorded 19 green signal entries, no red or red-plus-amber entries, 327 completed pedestrian crossings and no sampled pedestrian overlaps with the road vehicles. Counts include the same people crossing repeatedly. This test does not check tram collisions, every car-to-car encounter or player behavior.
+
+The straight emergency stop on the isolated pad reached 35.5 km/h and returned to rest with ABS activity. The swerve run registered ESC intervention. Both steering pulses displaced the car in the expected direction. Stall recovery and neutral, reverse and forward gear selection passed. Keyboard and wheel inputs in these scenarios were scripted. The physical wheel was only read at rest. The Accord pack still logs a fallback for its global material and old mesh versions. The game uses dedicated meshes and textures for the dashboard and body.

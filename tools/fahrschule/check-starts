@@ -1,0 +1,15 @@
+#!/bin/bash
+# Test the launchers themselves, including their map and heading overrides.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=../.build
+mkdir -p "$out"
+for name in 'Stop Sign' 'Traffic Lights' Roundabout 'Parking Lot' FallRun Castlegreen; do
+    echo "$name"
+    SCHULE_CAPTURE=1 SCHULE_TEST=gears "./$name.command" > "$out/gears.log" 2>&1
+    python3 tools/fahrschule/measure.py "$out/gears.log" > "$out/$name.out"
+    cp "$out/gears.log" "$out/$name.log"
+    cp "$out/automation/hof.png" "$out/$name.png"
+    grep -E '^VIEW |^SCHULE spawn' "$out/gears.log"
+    tail -1 "$out/$name.out"
+done

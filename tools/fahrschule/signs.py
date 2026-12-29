@@ -1,7 +1,7 @@
 """Rebuild signs.png on macOS with Pillow."""
 from PIL import Image,ImageDraw,ImageFont
 import math
-im=Image.new('RGBA',(1024,1024))
+im=Image.new('RGBA',(1024,2048))
 for i in range(16):
     tile=Image.new('RGBA',(256,256))
     d=ImageDraw.Draw(tile)
@@ -51,4 +51,7 @@ for i in range(16):
             d.polygon([pt(-18,60),pt(12,86),pt(12,36)],white)
     if i==15:square(blue);label('P',145,white,91);label('2.3 m',50,white,195)
     im.paste(tile,(256*(i%4),256*(i//4)))
+    back=Image.new('RGBA',tile.size,'#848983')
+    back.putalpha(tile.getchannel('A'))
+    im.paste(back,(256*(i%4),1024+256*(i//4)))
 im.save(__file__.replace('.py','.png'))
