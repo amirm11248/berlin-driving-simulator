@@ -37,7 +37,8 @@ function(recursive_zip_folder in_dir out_dir)
         add_custom_command(
                 OUTPUT ${ZIP_NAME}
                 DEPENDS ${ZIP_FILES_DEP}
-                COMMAND ${CMAKE_COMMAND} -E tar c ${ZIP_NAME} --format=zip --files-from="${TMP_FILE_DIR}/${ZIP_DIR}-filelist.txt"
+                COMMAND ${CMAKE_COMMAND} -E tar c ${ZIP_NAME} --format=zip "--files-from=${TMP_FILE_DIR}/${ZIP_DIR}-filelist.txt"
+                VERBATIM
                 WORKING_DIRECTORY "${in_dir}/${ZIP_DIR}"
         )
         list(APPEND ALL_ZIPS ${ZIP_NAME})

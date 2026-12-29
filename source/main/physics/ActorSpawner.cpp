@@ -502,7 +502,14 @@ void ActorSpawner::FinalizeRig()
                 diff->di_idx_1 = m_actor->m_proped_wheel_pairs[i - 1];
                 diff->di_idx_2 = m_actor->m_proped_wheel_pairs[i - 0];
 
-                diff->AddDifferentialType(VISCOUS_DIFF);
+#ifdef ROR_FAHRSCHULE
+                // Keep the normal torque division. An explicit legacy axles
+                // section also doubles the input in CalcDifferentials.
+                if (std::getenv("FAHRSCHULE") && (m_actor->ar_filename == "linde.truck" || m_actor->ar_filename == "accord.truck"))
+                    diff->AddDifferentialType(OPEN_DIFF);
+                else
+#endif
+                    diff->AddDifferentialType(VISCOUS_DIFF);
 
                 m_actor->m_wheel_diffs[m_actor->m_num_wheel_diffs] = diff;
                 m_actor->m_num_wheel_diffs++;
@@ -1716,6 +1723,10 @@ void ActorSpawner::ProcessProp(RigDef::Prop & def)
             steering_wheel_offset = def.special_prop_dashboard.offset;
         }
         prop.pp_wheel_rot_degree = def.special_prop_dashboard.rotation_angle;
+#ifdef ROR_FAHRSCHULE
+        if (std::getenv("FAHRSCHULE") && m_actor->ar_filename == "accord.truck")
+            prop.pp_wheel_rot_degree = 450;
+#endif
         prop.pp_wheel_scene_node = m_props_parent_scenenode->createChildSceneNode(this->ComposeName("steering wheel @ prop", prop_id));
         prop.pp_wheel_pos = steering_wheel_offset;
         prop.pp_media[1] = TuneupUtil::getTweakedPropMedia(m_actor->getWorkingTuneupDef(), prop_id, 1, def.special_prop_dashboard.mesh_name);

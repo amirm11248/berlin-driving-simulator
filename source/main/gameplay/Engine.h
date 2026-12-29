@@ -137,6 +137,7 @@ public:
     void           setPrime(bool p);
     void           setHydroPump(float work);
     void           setManualClutch(float val);
+    void           SetStarterInput(bool held);
     void           setTCaseRatio(float ratio);   //!< Set current transfer case gear (reduction) ratio
     void           toggleContact();              //!< Ignition
     void           offStart();                   //!< Quick start of vehicle engine.

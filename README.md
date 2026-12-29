@@ -1,3 +1,13 @@
+# Berlin Free Drive
+
+An English-language manual driving simulator for Apple Silicon based on the Rigs of Rods port below. Drive freely around a fictional 1.28 km square district. There are no assigned routes, grades or locked areas.
+
+Open **Berlin Free Drive.command** for the city. On a fresh checkout, install Xcode command line tools, Homebrew and Python 3, then run `tools/fahrschule/build` from the repository root. Allow space beside the checkout for the build cache and the pinned [G920 library](https://github.com/erikg/g920-mac). First launch retrieves the original pinned community packs and scenery locally. A wheel is optional.
+
+Hold S to start, hold left Shift for the clutch, tap E for first, release the parking brake with P, press Up and release Shift. Open M for settings. Read the [controls, practice locations and model limits](docs/fahrschule/DRIVING.md) before practicing with a wheel.
+
+## About the upstream port
+
 # Rigs of Rods — Apple Silicon
 
 **A native Apple Silicon port of [Rigs of Rods](https://github.com/RigsOfRods/rigs-of-rods) for modern Macs.**

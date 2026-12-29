@@ -200,6 +200,42 @@ bool RoR::Terrain::initialize()
     this->initWater();
 
     loading_window->SetProgress(80, _L("Loading Terrain Objects"));
+#ifdef ROR_FAHRSCHULE
+    if (std::getenv("FAHRSCHULE") && std::getenv("SCHULE_SKY"))
+    {
+        // Fall Run and Castlegreen use legacy ET programs unavailable on ARM.
+        // Bind the named diffuse map before Ogre batches these objects.
+        auto materials = Ogre::MaterialManager::getSingleton().getResourceIterator();
+        auto& resources = Ogre::ResourceGroupManager::getSingleton();
+        while (materials.hasMoreElements())
+        {
+            auto resource = materials.getNext();
+            auto* mat = static_cast<Ogre::Material*>(resource.get());
+            const auto& name = mat->getName();
+            auto sep = name.rfind("SOLID/TEX/");
+            if (sep == std::string::npos || !mat->getNumTechniques())
+                continue;
+            const auto texture = name.substr(sep + 10);
+            if (!resources.resourceExistsInAnyGroup(texture))
+                continue;
+            bool legacy = false;
+            auto* tech = mat->getTechnique(0);
+            for (unsigned i = 0; i < tech->getNumPasses(); ++i)
+            {
+                auto* pass = tech->getPass(i);
+                if (pass->hasVertexProgram() && pass->getVertexProgramName() == "ETAmbient_VS")
+                    legacy = true;
+            }
+            if (!legacy)
+                continue;
+            mat->removeAllTechniques();
+            auto* pass = mat->createTechnique()->createPass();
+            pass->createTextureUnitState(texture);
+            pass->setAmbient(.78f, .78f, .78f);
+            pass->setDiffuse(.65f, .65f, .65f, 1.f);
+        }
+    }
+#endif
     this->loadTerrainObjects(); // *.tobj files
 
     // init things after loading the terrain

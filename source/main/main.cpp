@@ -31,6 +31,9 @@
 #include "DiscordRpc.h"
 #include "ErrorUtils.h"
 #include "GameContext.h"
+#ifdef ROR_FAHRSCHULE
+#include "training/SchoolGame.h"
+#endif
 #include "GfxScene.h"
 #include "GUI_DirectionArrow.h"
 #include "GUI_FrictionSettings.h"
@@ -118,6 +121,18 @@ int main(int argc, char *argv[])
 
         // Process command line params - updates 'cli_*' cvars
         App::GetConsole()->processCommandLine(argc, argv);
+#ifdef ROR_FAHRSCHULE
+        if (std::getenv("FAHRSCHULE"))
+        {
+            if (std::getenv("SCHULE_SKY"))
+                App::gfx_sky_mode->setVal((int)GfxSkyMode::SANDSTORM);
+            App::diag_preset_veh_enter->setVal(true);
+            App::sim_spawn_running->setVal(false);
+            App::io_ffb_enabled->setVal(false);
+            App::ui_show_vehicle_buttons->setVal(false);
+            App::ui_hide_gui->setVal(true);
+        }
+#endif
 
         if (App::app_state->getEnum<AppState>() == AppState::PRINT_HELP_EXIT)
         {
@@ -1123,6 +1138,9 @@ int main(int argc, char *argv[])
                         App::sim_state->setVal((int)SimState::OFF);
                         App::app_state->setVal((int)AppState::MAIN_MENU);
                         App::GetGameContext()->UnloadTerrain();
+#ifdef ROR_FAHRSCHULE
+                        School::suspend();
+#endif
                         App::GetGfxScene()->ClearScene();
                         App::sim_terrain_name->setStr("");
                         App::sim_terrain_gui_name->setStr("");
@@ -2133,6 +2151,10 @@ int main(int argc, char *argv[])
                             {
                                 if (actor->ar_state != ActorState::NETWORKED_OK)
                                 {
+#ifdef ROR_FAHRSCHULE
+                                    if (School::drive(actor, dt))
+                                        continue;
+#endif
                                     App::GetGameContext()->UpdateCommonInputEvents(dt, actor);
                                     if (actor->ar_state != ActorState::LOCAL_REPLAY)
                                     {
@@ -2175,6 +2197,9 @@ int main(int argc, char *argv[])
             if (App::app_state->getEnum<AppState>() == AppState::SIMULATION)
             {
                 OgreProfile("Scene and GUI");
+#ifdef ROR_FAHRSCHULE
+                School::panel();
+#endif
                 App::GetGuiManager()->DrawSimulationGui(dt);
                 for (ActorPtr& actor : App::GetGameContext()->GetActorManager()->GetActors())
                 {
@@ -2258,6 +2283,9 @@ int main(int argc, char *argv[])
             else if (App::app_state->getEnum<AppState>() == AppState::SIMULATION)
             {
                 App::GetGfxScene()->UpdateScene(dt_sim); // Draws GUI as well
+#ifdef ROR_FAHRSCHULE
+                School::camera();
+#endif
             }
             OgreProfileEnd("Scene and GUI");
 

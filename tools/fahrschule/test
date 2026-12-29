@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+mkdir -p ../.build
+clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/test.cpp -o ../.build/school-test
+../.build/school-test
+clang++ -Wall -Wextra -Werror -std=c++17 tools/fahrschule/motor_mock.cpp -o ../.build/motor-test
+../.build/motor-test
+clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/clutch.cpp -o ../.build/clutch-test
+../.build/clutch-test
+clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/assist.cpp -o ../.build/assist-test
+../.build/assist-test
+clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/junction.cpp -o ../.build/junction-test
+../.build/junction-test
+clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/feel.cpp -o ../.build/feel-test
+../.build/feel-test
+clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/rules.cpp -o ../.build/rules-test
+../.build/rules-test

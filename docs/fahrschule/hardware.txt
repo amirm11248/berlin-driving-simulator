@@ -1,0 +1,4 @@
+X=32660 Gas=255 Bremse=255 Kupplung=255 Tasten=0 Hat=15
+046d:c262 version=9603 samples=4314 generation=1 Eingabe bereit
+ranges 29135..38331 0..255 0..255 0..255 buttons=3ff hats=80fd
+90 s read-only IOHID probe after user exercised controls. Ranges are observed, not lock. A separate overlapping trace showed isolated movements on all three pedals and paddle masks 16 then 32 in the requested order. Full simultaneous depression not established. User reported very stiff steering during this test. No effect commands, gain, range, autocenter or reset sent. Cause unknown. Use short travel only if comfortable, otherwise use keyboard. No claim of real FFB, polarity, safe expiry or compatibility.

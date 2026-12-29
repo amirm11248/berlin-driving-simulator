@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+app="$PWD/build-local/RigsOfRods.app/Contents/MacOS/RoR"
+if [[ ! -x "$app" || ! -e build-local/school-ready ]]; then tools/fahrschule/build; fi
+export FAHRSCHULE=1
+export HOME="$HOME/Library/Application Support/Fahrschule Berlin"
+if [[ -n "${SCHULE_TEST:-}" ]];then export HOME="$PWD/../.build/automation";fi
+cfg="$HOME/RigsOfRods/config"
+mkdir -p "$cfg"
+map="${SCHULE_MAP:-berlin_training.terrn2}"
+if [[ -z "${SCHULE_PAD:-}" ]];then
+case "$map" in
+ berlin_training.terrn2) export SCHULE_CITY=1; pos="780 2 190.2"; rot=180
+ python3 tools/fahrschule/pack.py "$HOME/RigsOfRods/mods" ;;
+ fall_run_detailed.terrn2) export SCHULE_FALL=1; pos="785 80 1447"; rot=180 ;;
+ castlegreen.terrn2) pos="1551 100 685"; rot=266 ;;
+ *) pos=""; rot="" ;;
+esac
+fi
+car=accord.truck
+if [[ -n "${SCHULE_PAD:-}" ]];then
+ python3 tools/fahrschule/pack.py "$HOME/RigsOfRods/mods"
+ unset SCHULE_FALL SCHULE_CITY
+ pos=""; rot=""
+ map=berlin_training.terrn2
+ if [[ "$SCHULE_PAD" == linde ]];then car=linde.truck;fi
+fi
+if [[ "$car" == accord.truck ]];then
+ python3 tools/fahrschule/assets.py "$HOME/RigsOfRods/mods"
+ export SCHULE_SKY="$HOME/RigsOfRods/Kloofendal.jpg"
+fi
+if [[ ! -f "$cfg/ogre.cfg" ]];then
+cat >"$cfg/ogre.cfg" <<'CFG'
+Render System=OpenGL Rendering Subsystem
+
+[OpenGL Rendering Subsystem]
+Colour Depth=32
+Content Scaling Factor=1
+Display Frequency=N/A
+FSAA=4
+Full Screen=No
+RTT Preferred Mode=FBO
+VSync=Yes
+Video Mode=1440 x 900
+hidden=No
+sRGB Gamma Conversion=No
+CFG
+fi
+if [[ ! -f "$cfg/RoR.cfg" ]];then
+printf 'sim_spawn_running = No\nio_ffb_enabled = No\ngfx_fps_limit = 60\n' >"$cfg/RoR.cfg"
+fi
+args=()
+if [[ -n "$pos" ]];then args=(-pos "${SCHULE_POS:-$pos}" -rot "${SCHULE_ROT:-$rot}");fi
+exec "$app" ${args[@]+"${args[@]}"}  -map "$map" -truck "$car" -enter

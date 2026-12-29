@@ -14,7 +14,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 BUILD_DIR="${1:-$REPO_ROOT/build}"
 
-APP_NAME="RigsOfRods"
+APP_NAME="${ROR_BUNDLE_NAME:-RigsOfRods}"
+[[ "$APP_NAME" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 1
 APP_DIR="$BUILD_DIR/$APP_NAME.app"
 EXECUTABLE="RoR"
 

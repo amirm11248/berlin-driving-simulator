@@ -1,0 +1,25 @@
+#!/bin/bash
+# Native smoke tests are sequential because they share an isolated RoR profile.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=../.build
+mkdir -p "$out"
+check_view(){
+ local label="$1"
+ SCHULE_CAPTURE=1 tools/fahrschule/smoke gears > "$out/$label.out"
+ cp "$out/gears.log" "$out/$label.log"
+ cp "$out/automation/hof.png" "$out/$label.png"
+ grep -E '^VIEW |^SCHULE spawn|^TRAFFIC ' "$out/$label.log"
+ grep -q '^VIEW .*banner=none' "$out/$label.log"
+}
+SCHULE_TRAFFIC_TEST=1 check_view city
+SCHULE_POS="1024 2 640" check_view garage
+grep -q 'position=.* -2\.' "$out/garage.log"
+SCHULE_POS="1086.35 2 1054" SCHULE_ROT=90 check_view tram
+grep -q 'axis=.* 1.000' "$out/tram.log"
+SCHULE_REAR=1 SCHULE_POS="398 2 62.5" check_view rear
+grep -q '^VIEW rear=1' "$out/rear.log"
+tools/fahrschule/smoke free > "$out/city-drive.out"
+grep 'BRAKE_AUDIO playing=1 gain=0\.[1-9].*error=0' "$out/free.log"
+grep -q 'INDICATOR_AUDIO error=0' "$out/free.log"
+grep 'PASS\|Frame dt' "$out/city-drive.out"

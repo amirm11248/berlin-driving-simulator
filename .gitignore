@@ -42,3 +42,6 @@ tmp
 Stamp
 *.tar.gz
 *.zip
+
+# Local driving captures contain third-party scenery.
+docs/fahrschule/*.png

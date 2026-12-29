@@ -87,7 +87,7 @@ grep -v -E '^(tools\.apple:sdk_path|tools\.build:cxxflags|tools\.cmake\.cmaketoo
 # its legacy cmake_dependent_option() otherwise clears normal vars.
 # The app loads RenderSystem_GL (see deployment/plugins.cfg), so the
 # legacy GL renderer is ON and GL3+ stays OFF — matching the golden app.
-printf '\n[conf]\ntools.apple:sdk_path=%s\ntools.build:cxxflags=["-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION -D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS -D_LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR"]\ntools.cmake.cmaketoolchain:extra_variables={"CMAKE_OBJCXX_FLAGS_INIT":"-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION -D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS -D_LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR"}\ntools.cmake:configure_args=["-DCMAKE_POLICY_DEFAULT_CMP0077=NEW","-DOGRE_BUILD_LIBS_AS_FRAMEWORKS=OFF","-DOGRE_BUILD_PLUGIN_CG=OFF","-DOGRE_BUILD_RENDERSYSTEM_GL=ON","-DOGRE_BUILD_RENDERSYSTEM_GL3PLUS=OFF"]\n' \
+printf '\n[conf]\ntools.apple:sdk_path=%s\ntools.build:cxxflags=["-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION -D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS -D_LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR"]\ntools.cmake.cmaketoolchain:extra_variables={"CMAKE_OBJCXX_FLAGS_INIT":"-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION -D_LIBCPP_ENABLE_CXX17_REMOVED_BINDERS -D_LIBCPP_ENABLE_CXX17_REMOVED_AUTO_PTR"}\ntools.cmake:configure_args=["-DCMAKE_POLICY_DEFAULT_CMP0077=NEW","-DCMAKE_DISABLE_FIND_PACKAGE_SDL2=ON","-DOGRE_BUILD_LIBS_AS_FRAMEWORKS=OFF","-DOGRE_BUILD_PLUGIN_CG=OFF","-DOGRE_BUILD_RENDERSYSTEM_GL=ON","-DOGRE_BUILD_RENDERSYSTEM_GL3PLUS=OFF"]\n' \
     "$SDK_PATH" >> "$PROFILE_TMP"
 mv "$PROFILE_TMP" "$DEFAULT_PROFILE"
 # OIS and friends only exist on the legacy Rigs-of-Rods dependency remote.
@@ -147,6 +147,7 @@ cmake -S "$REPO_ROOT" -B "$BUILD_DIR" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_PREFIX_PATH="$SCRIPT_INSTALL" \
+    -DROR_FAHRSCHULE="${ROR_FAHRSCHULE:-OFF}" \
     -DROR_USE_CAELUM=OFF
 cmake --build "$BUILD_DIR" --parallel "$(sysctl -n hw.ncpu)"
 

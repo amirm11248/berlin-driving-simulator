@@ -24,6 +24,9 @@
 #include "AppContext.h"
 #include "ApproxMath.h" // frand()
 #include "Actor.h"
+#ifdef ROR_FAHRSCHULE
+#include "training/Clutch.h"
+#endif
 #include "ActorManager.h"
 #include "Console.h"
 #include "InputEngine.h"
@@ -490,6 +493,17 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     m_cur_engine_rpm += dt * totaltorque / m_engine_inertia;
 
     // update clutch torque
+#ifdef ROR_FAHRSCHULE
+    static const bool school = std::getenv("FAHRSCHULE") && !std::getenv("SCHULE_STOCK_CLUTCH");
+    if (school && m_cur_gear && (m_actor->ar_filename == "linde.truck" || m_actor->ar_filename == "accord.truck") && m_auto_mode == SimGearboxMode::MANUAL)
+    {
+        const float ratio = m_gear_ratios[m_cur_gear + 1];
+        // Two driven tyre rings, using the active rig mass. CalcDifferentials consumes gearbox output Nm.
+        m_cur_clutch_torque = ratio * School::transmitted(m_cur_clutch, m_cur_engine_rpm,
+            getInputShaftRPM(), ratio, m_engine_inertia, 2.f * (m_actor->ar_filename == "accord.truck" ? 39.f : 32.f) * .31f * .31f, dt);
+    }
+    else
+#endif
     if (m_cur_gear)
     {
         float force_threshold = 1.5f * std::max(m_engine_torque, getEnginePower()) * std::abs(m_gear_ratios[2]);
@@ -1257,6 +1271,21 @@ float Engine::getPrimeMixture()
     return 0.0f;
 }
 
+void Engine::SetStarterInput(bool held)
+{
+    if (held && this->hasContact() && !this->isRunning())
+    {
+        m_starter = true;
+        if (!m_engine_is_electric)
+            SOUND_START(m_actor, SS_TRIG_STARTER);
+    }
+    else
+    {
+        m_starter = false;
+        SOUND_STOP(m_actor, SS_TRIG_STARTER);
+    }
+}
+
 void Engine::UpdateInputEvents(float dt)
 {
     float accl = m_actor->getEventValue(EV_TRUCK_ACCELERATE);
@@ -1374,17 +1403,7 @@ void Engine::UpdateInputEvents(float dt)
         this->toggleContact();
     }
 
-    if (m_actor->getEventBoolValue(EV_TRUCK_STARTER) && this->hasContact() && !this->isRunning())
-    {
-        m_starter = true;
-        if (!m_engine_is_electric)
-            SOUND_START(m_actor, SS_TRIG_STARTER);
-    }
-    else
-    {
-        m_starter = false;
-        SOUND_STOP(m_actor, SS_TRIG_STARTER);
-    }
+    SetStarterInput(m_actor->getEventBoolValue(EV_TRUCK_STARTER));
 
     if (m_actor->getEventBoolValueBounce(EV_TRUCK_SWITCH_SHIFT_MODES))
     {

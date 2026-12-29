@@ -19,6 +19,10 @@
 */
 
 #include "Application.h"
+#ifdef ROR_FAHRSCHULE
+#include "training/Assist.h"
+#include "training/Traffic.h"
+#endif
 #include "AeroEngine.h"
 #include "AirBrake.h"
 #include "Airfoil.h"
@@ -62,8 +66,41 @@ void Actor::CalcForcesEulerCompute(bool doUpdate, int num_steps)
     this->CalcMouse();
     this->CalcBeams(doUpdate);
     this->CalcCabCollisions();
+#ifdef ROR_FAHRSCHULE
+    // Kinematic traffic has no deformable chassis. Apply a compliant contact
+    // force to player nodes inside its footprint, never teleport a vehicle.
+    auto& traffic = School::nearby();
+    if (traffic.count && ar_filename == "accord.truck")
+    {
+        for (int j=0; j<traffic.count; ++j)
+        {
+            const auto& car = traffic.cars[j];
+            const auto side = car.forward.crossProduct(Vector3::UNIT_Y);
+            for (int i=0; i<ar_num_nodes; ++i)
+            {
+                auto& node = ar_nodes[i];
+                auto local = node.AbsPosition - car.center;
+                if (local.y < .12f || local.y > 1.42f) continue;
+                float u = local.dotProduct(car.forward), v = local.dotProduct(side);
+                float longitudinal = car.halfLength - std::abs(u), lateral = car.halfWidth - std::abs(v);
+                float depth = std::min(longitudinal, lateral);
+                if (depth <= 0) continue;
+                auto normal = longitudinal < lateral ? car.forward * (u>0?1.f:-1.f) : side * (v>0?1.f:-1.f);
+                float closing = (car.forward * car.speed - node.Velocity).dotProduct(normal);
+                node.Forces += normal * std::min(12000.f, std::max(0.f, 45000.f*depth + 480.f*closing));
+            }
+        }
+    }
+#endif
     this->updateSlideNodeForces(PHYSICS_DT); // must be done after the contacters are updated
     this->CalcForceFeedback(doUpdate);
+#ifdef ROR_FAHRSCHULE
+    // School::drive reads the completed batch before ActorManager publishes it.
+    // The following batch resets both the accumulated and published values.
+    static const bool schoolFeedback = std::getenv("FAHRSCHULE") != nullptr;
+    if (schoolFeedback && num_steps > 0 && !ar_hydros.empty() && this == App::GetGameContext()->GetPlayerActor().GetRef())
+        m_force_sensors.out_hydros_forces = m_force_sensors.accu_hydros_forces / (num_steps * ar_hydros.size());
+#endif
 }
 
 void Actor::CalcForceFeedback(bool doUpdate)
@@ -346,6 +383,18 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
         tc_pulse_state = !tc_pulse_state;
     }
 
+#ifdef ROR_FAHRSCHULE
+    static const bool driving = std::getenv("FAHRSCHULE") != nullptr;
+    auto* aid = driving && ar_filename == "accord.truck" && ar_num_nodes >= 228 && ar_num_wheels == 4 ? &School::assist() : nullptr;
+    if (aid)
+    {
+        const auto forward = GetCameraDir();
+        const auto lateral = forward.crossProduct(Vector3::UNIT_Y);
+        const auto front = (ar_nodes[90].Velocity + ar_nodes[91].Velocity) * .5f;
+        const auto rear = (ar_nodes[103].Velocity + ar_nodes[104].Velocity) * .5f;
+        aid->update(PHYSICS_DT, forward.dotProduct(rear), ar_hydro_dir_state, (front-rear).dotProduct(lateral)/2.6f);
+    }
+#endif
     m_antilockbrake = false;
     m_tractioncontrol = false;
 
@@ -382,6 +431,9 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
             float tc_coef = pow(ar_wheels[i].wh_tc_coef, std::min(std::abs(ar_wheels[i].wh_speed) / 5.0f, 1.0f));
             ar_wheels[i].wh_torque *= tc_coef;
             m_tractioncontrol = true;
+#ifdef ROR_FAHRSCHULE
+            if (aid && tc_coef < .99f) aid->tc = .25f;
+#endif
         }
         else
         {
@@ -392,6 +444,13 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
         {
             // footbrake
             float abrake = ar_brake_force * ar_brake;
+#ifdef ROR_FAHRSCHULE
+            if (aid && aid->wheel == i && aid->pressure > 0 && !ar_parking_brake && wheel_slip < .22f)
+            {
+                abrake = std::min(ar_brake_force, abrake + ar_brake_force * aid->pressure);
+                aid->esc = .25f;
+            }
+#endif
 
             // handbrake
             float hbrake = 0.0f;
@@ -423,6 +482,9 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
                     }
                     adbrake *= ar_wheels[i].wh_alb_coef;
                     m_antilockbrake = true;
+#ifdef ROR_FAHRSCHULE
+                    if (aid && ar_wheels[i].wh_alb_coef < .99f) aid->abs = .25f;
+#endif
                 }
 
                 float force = -ar_wheels[i].wh_avg_speed * ar_wheels[i].wh_radius * ar_wheels[i].wh_mass / PHYSICS_DT;

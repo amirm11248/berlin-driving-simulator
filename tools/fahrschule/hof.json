@@ -1,0 +1,5 @@
+{
+ "schema":1,"vehicle":"linde.truck",
+ "ramps":[{"id":"werkstatt.05","z":488,"grade":0.05},{"id":"werkstatt.10","z":478,"grade":0.10}],
+ "loop":[["Hof",450,524],["Lindenviertel",120,524],["Markt",120,125],["Seeufer",850,125],["Hauptstrasse",850,524],["Werkstatt",560,524],["Hof",450,524]]
+}

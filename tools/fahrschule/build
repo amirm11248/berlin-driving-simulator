@@ -1,0 +1,30 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if [[ ! -d ../g920-mac ]]; then
+ git clone https://github.com/erikg/g920-mac.git ../g920-mac
+ git -C ../g920-mac checkout --detach 84674afa6722093995b45f1a6609f5133149561f
+fi
+export CONAN_HOME="$HOME/.cache/fahrschule-conan"
+export PATH="$PWD/../.build/env/bin:$PATH"
+export CMAKE_POLICY_VERSION_MINIMUM=3.5
+if [[ ! -x ../.build/env/bin/conan ]]; then
+ python3 -m venv ../.build/env
+ ../.build/env/bin/python -m pip install 'cmake<4' ninja 'conan<3'
+fi
+if ! command -v dylibbundler >/dev/null;then
+ HOMEBREW_NO_AUTO_UPDATE=1 brew fetch dylibbundler
+ tar -xf "$(brew --cache dylibbundler)" -C ../.build
+ cp ../.build/dylibbundler/*/bin/dylibbundler ../.build/env/bin/
+fi
+if [[ ! -f content/simple2-terrain/simple2_a.terrn2 ]];then git submodule update --init content;fi
+conan remote add rigs-of-rods-deps https://nexus.anotherfoxguy.com/repository/rigs-of-rods/ --force
+python3 tools/fahrschule/ois.py
+if [[ -f build-local/CMakeCache.txt ]];then
+ cmake -S . -B build-local -DROR_FAHRSCHULE=ON
+ cmake --build build-local --parallel 5
+ tools/macos/bundle.sh build-local
+else
+ ROR_FAHRSCHULE=ON bash tools/macos/build.sh build-local
+fi
+touch build-local/school-ready

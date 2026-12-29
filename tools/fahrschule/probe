@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+mkdir -p ../.build
+clang++ -std=c++17 -Isource/main/training tools/fahrschule/probe.cpp -framework IOKit -framework CoreFoundation -o ../.build/probe
+exec ../.build/probe "$@"
