@@ -66,7 +66,7 @@ static Budget budget;
 static int powerProfile=0;
 static bool autoPower=false,reviewing=false;
 static float seatDepth=0,mirrorYaw[3]={},mirrorPitch[3]={},monitorWidth=53,monitorDistance=65;
-static float streetLevel=1,reviewTime=0;
+static float streetLevel=1,reviewTime=0,roadVolume=0;
 static const char* instruction="";
 static int reviewView=1;
 static bool slowPlay=false;
@@ -99,7 +99,7 @@ static void saveSettings(){
        <<" "<<seatDepth<<" "<<monitorWidth<<" "<<monitorDistance<<" "<<streetLevel
        <<" "<<powerProfile<<" "<<autoPower<<" "<<killChord;
     for(int i=0;i<3;i++)out<<" "<<mirrorYaw[i]<<" "<<mirrorPitch[i];
-    out<<"\n";
+    out<<" "<<roadVolume<<"\n";
 }
 static void loadSettings(){
     if(replay&&!std::getenv("SCHULE_PREF_TEST"))return;
@@ -119,6 +119,7 @@ static void loadSettings(){
                 mirrorYaw[i]=clamp(mirrorYaw[i],-12,12);mirrorPitch[i]=clamp(mirrorPitch[i],-8,8);
             }
         }
+        if(in>>roadVolume)roadVolume=clamp(roadVolume);
         resolution=std::max(0,std::min(3,resolution));cap=cap==60?60:30;
         range=std::max(220,std::min(800,range));feedback.detail=clamp(feedback.detail,0,.5);feedback.damping=clamp(feedback.damping,0,.6);
         sideAngle=clamp(sideAngle,10,35);sideField=clamp(sideField,16,35);centerField=clamp(centerField,6,25);
@@ -513,6 +514,7 @@ bool drive(ActorPtr a,float frame){
     if(!manualPause&&wasRunning&&!e->isRunning()&&e->hasContact()){
         warning="Stalled. Clutch and brake, then hold Start.";until=time+3;
     }
+    bool stallCue=wasRunning&&!e->isRunning()&&e->hasContact();
     wasRunning=e->isRunning();
     if(!manualPause&&(c.buttons&Start)&&!crank&&!e->isRunning()){
         warning="Select neutral or hold clutch and brake";until=time+1;
@@ -523,6 +525,17 @@ bool drive(ActorPtr a,float frame){
     auto& sounds=streetAudio();
     {
     Region audioRegion("audio");
+    sounds.volume=cabin.volume*roadVolume;
+    static int lastGear=0;
+    if(roadVolume>0&&!manualPause){
+        auto& l=a->ar_wheels[0];auto& r=a->ar_wheels[1];
+        float load=clamp(-(l.debug_force.y+r.debug_force.y)/3000);
+        float heave=std::abs(l.wh_axis_node_0->Velocity.y+r.wh_axis_node_0->Velocity.y)*.5f;
+        sounds.play(4,clamp(std::abs(speed)/25)*load*(.18f+.32f*clamp(heave)),.7f+clamp(std::abs(speed)/60));
+        if(e->getGear()!=lastGear)sounds.play(5,.25f,1);
+        if(stallCue)sounds.play(6,.38f,1);
+    }else sounds.play(4,0,1);
+    lastGear=e->getGear();
     sounds.volume=cabin.volume*streetLevel;
     bool horn=!manualPause&&(!replay?App::GetInputEngine()->isKeyDown(OIS::KC_H):std::getenv("SCHULE_AUDIO")&&time-startTime>2&&time-startTime<3);
     sounds.play(2,horn?.68f:0,1);
@@ -1139,6 +1152,7 @@ void panel(){
         if(!automatic&&(!direct||!hPattern))ImGui::TextUnformatted("For reverse, hold clutch and brake in neutral, then hold Y.");
         ImGui::TextUnformatted("H   Horn     F8   Stop force feedback");
         if(std::getenv("SCHULE_CITY"))ImGui::Checkbox("Five-second traffic warnings",&rules().enabled);
+        ImGui::SliderFloat("Rolling, shift and stall",&roadVolume,0,1);
         ImGui::SliderFloat("Street mix",&streetLevel,0,1);
         ImGui::SliderFloat("Cabin, horn and traffic volume",&cabin.volume,0,1,"%.2f");
         if(!direct)ImGui::SliderFloat("Keyboard steering rate",&turnRate,.5,3,"%.2f");
@@ -1170,7 +1184,7 @@ void panel(){
         }
         if(ImGui::Button("Restore driving defaults")){
             for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
-            powerProfile=0;autoPower=false;streetLevel=1;seatDepth=0;feedback.physical=false;
+            powerProfile=0;autoPower=false;streetLevel=1;roadVolume=0;seatDepth=0;feedback.physical=false;
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
             feedback.gain=Feedback::defaultGain;feedback.enabled=true;
             feedback.detail=.22f;feedback.damping=.24f;sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;
