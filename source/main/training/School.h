@@ -72,7 +72,7 @@ struct Stream {
             for(int i=0;i<count;i++)edges[i].press&=~killMask;
         }
         int press=c.buttons&~last.buttons;
-        if(kill)press&=~killMask;
+        if(killMask&&(c.buttons&killMask)==killMask)press&=~killMask;
         last=c;seen=true;++seq;
         if(!armed)return;
         if(!(c.buttons&(Up|Down)))blocked=false;
