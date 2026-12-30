@@ -59,4 +59,9 @@ inline const TestStrip* strip(){
                                 mode&&!std::strcmp(mode,"surface")};
     return mode&&std::getenv("SCHULE_PAD")?&path:nullptr;
 }
+inline float gripScale(float x,float z){
+    static const bool wet=std::getenv("SCHULE_TEST")&&std::getenv("SCHULE_PAD")&&std::getenv("SCHULE_WET");
+    static const auto lane=strip();
+    return wet?.58f:lane?lane->friction(x,z):1.f;
+}
 }

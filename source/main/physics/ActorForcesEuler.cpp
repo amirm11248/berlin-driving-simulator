@@ -23,7 +23,8 @@
 #include "training/Assist.h"
 #include "training/Rack.h"
 #include "training/Vehicle.h"
-#include "training/Replay.h"
+#include "training/SolverScript.h"
+#include "training/Surface.h"
 #include "training/Trace.h"
 #include "training/Practice.h"
 #include "training/Traffic.h"
@@ -1781,7 +1782,7 @@ void Actor::CalcNodes()
                 auto n=w.wh_nodes[j];
                 if(!n->nd_has_ground_contact||!n->nd_last_collision_gm)continue;
                 reaction-=n->nd_last_collision_force;
-                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms;
+                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*School::gripScale(n->AbsPosition.x,n->AbsPosition.z);
             }
             float torque=ar_brake_force*ar_brake;
             if(ar_parking_brake&&w.wh_braking!=WheelBraking::FOOT_ONLY)torque+=m_handbrake_force;

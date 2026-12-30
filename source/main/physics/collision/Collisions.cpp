@@ -1255,9 +1255,7 @@ bool Collisions::groundCollision(node_t *node, float dt)
         if (!ogm) ogm = defaultgroundgm;
         Ogre::Vector3 normal = App::GetGameContext()->GetTerrain()->GetNormalAt(node->AbsPosition.x, v, node->AbsPosition.z);
 #ifdef ROR_FAHRSCHULE
-        auto lane=School::strip();
-        static const bool wetPad=std::getenv("SCHULE_TEST")&&std::getenv("SCHULE_PAD")&&std::getenv("SCHULE_WET");
-        float grip=wetPad?.58f:lane?lane->friction(node->AbsPosition.x,node->AbsPosition.z):1.f;
+        float grip=School::gripScale(node->AbsPosition.x,node->AbsPosition.z);
         if(grip<1){
             auto wet=*ogm;
             wet.ms*=grip;wet.mc*=grip;
