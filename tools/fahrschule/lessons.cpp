@@ -61,6 +61,26 @@ static void crossing(unsigned seed,bool unsafe){
 }
 int main(){
     testParking();
+    for(int id=1;id<Drill::count;id++){
+        Review r;
+        Snapshot s{};s.fx=1;
+        Drill drill;drill.begin(id,s);
+        s.x=5;s.z=id==7?-1:0;
+        s.fz=id==2?.4f:id==3?-.4f:0;
+        s.signal=drill.side;
+        drill.tick(s,r);
+        assert(drill.stage==Drill::Commit&&!r.top[0].priority);
+        s.hits=1;drill.tick(s,r);
+        assert(drill.stage==Drill::Aborted&&r.top[0].priority==5);
+        if(drill.side){
+            r.clear();
+            Snapshot start{};start.fx=1;
+            drill.begin(id,start);
+            s.hits=0;s.signal=-drill.side;
+            drill.tick(s,r);
+            assert(r.top[0].priority==2);
+        }
+    }
     TrafficGrid grid;
     for(int i=0;i<48;i++)grid.add(i*25,i*27,i);
     for(int x=0;x<1300;x+=3)for(int i=0;i<48;i++){

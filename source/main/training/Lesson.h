@@ -91,3 +91,75 @@ struct Guide {
     }
 };
 }
+
+namespace School {
+// Short unscored practice drives. An observation can only be used for
+// the current preparation phase. Contact and exposure are independent.
+struct Drill {
+    enum Stage {Ready,Prepare,Commit,Clear,Aborted};
+    Stage stage=Ready;
+    int selection=0,side=0;
+    float x=0,z=0,fx=0,fz=0,distance=0;
+    unsigned hits=0;
+    double start=0,signalAt=-100;
+    Observation view;
+    static constexpr int count=10;
+    const char* text()const{
+        static const char* instructions[]={
+            "", "Vom rechten Fahrbahnrand anfahren und sicher anhalten.",
+            "An der nächsten geeigneten Kreuzung rechts abbiegen.",
+            "An der nächsten geeigneten Kreuzung links abbiegen.",
+            "An der nächsten gleichrangigen Kreuzung geradeaus fahren.",
+            "Am Stoppschild anhalten. Bis zur Sichtlinie vortasten.",
+            "Im Kreisverkehr die zweite Ausfahrt nehmen.",
+            "Bei freiem Fahrstreifen nach links wechseln.",
+            "Am Hindernis vorbeifahren. Gegenverkehr beachten.",
+            "An der nächsten Haltestelle vorbeifahren, sobald es sicher ist."
+        };
+        return stage==Clear?"Anhalten und Auswertung in M öffnen.":stage==Aborted?"Übung unterbrochen. In M neu beginnen.":instructions[selection];
+    }
+    void begin(int id,const Snapshot& s){
+        *this={};selection=id;
+        if(!id)return;
+        stage=Prepare;start=s.time;
+        x=s.x;z=s.z;fx=s.fx;fz=s.fz;hits=s.hits;
+        side=(id==1||id==3||id==7)?-1:id==2?1:0;
+    }
+    void tick(const Snapshot& s,Review& review){
+        if(stage!=Prepare&&stage!=Commit)return;
+        if(s.hits!=hits||s.speed< -1||s.time-start>120){
+            stage=Aborted;
+            if(s.hits!=hits)review.note(s.time,5,"Kontakt. Vor der Weiterfahrt den Fahrweg prüfen.");
+            return;
+        }
+        distance=std::hypot(s.x-x,s.z-z);
+        float lateral=(s.z-z)*fx-(s.x-x)*fz;
+        float turn=s.fz*fx-s.fx*fz;
+        if(stage==Prepare){
+            view.look(s.time,s.yaw,s.hazard,true);
+            if(side&&s.signal==side)signalAt=s.time;
+            else if(s.signal)signalAt=-100;
+            bool commit=selection==1?distance>.45f:selection==7?std::abs(lateral)>.65f:
+                selection==2||selection==3?std::abs(turn)>.3f:distance>3;
+            if(!commit)return;
+            stage=Commit;
+            Encounter event{Task(selection-1)};
+            event.side=side;event.signal=s.time-signalAt<2?side:0;
+            if(auto msg=event.review())review.note(s.time,2,msg);
+            if(side&&view.check(s.time,side,s.hazard)==Evidence::Contradicted)
+                review.note(s.time,2,"Blickrichtung im Bild passt nicht zum Manöver. Erneut zur Fahrseite prüfen.");
+            if((selection==2||selection==3)&&turn*side<0)
+                review.note(s.time,1,"Die gewählte Richtung weicht von der Aufgabe ab.");
+            if(selection==7&&lateral>0)
+                review.note(s.time,1,"Beim Spurwechsel die vorgegebene Richtung prüfen.");
+        }
+        if(s.ttc<1&&s.braking)
+            review.note(s.time,4,"Gleichzeitige Bremsung im Konfliktbereich. Lücke in der Wiederholung prüfen.");
+        if(selection==2||selection==3){
+            if(turn*side>.9f)stage=Clear;
+        }else if(selection==7){
+            if(lateral< -2.6f&&std::abs(turn)<.1f)stage=Clear;
+        }else if(distance>(selection==1?8:40))stage=Clear;
+    }
+};
+}
