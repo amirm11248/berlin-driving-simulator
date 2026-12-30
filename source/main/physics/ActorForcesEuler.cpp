@@ -355,7 +355,12 @@ void Actor::CalcDifferentials()
     if (ar_engine && m_num_proped_wheels > 0)
     {
         float torque = ar_engine->getTorque() / m_num_proped_wheels;
-        if (m_has_axles_section)
+        // The school solver already supplies the total signed axle torque.
+        if (m_has_axles_section
+#ifdef ROR_FAHRSCHULE
+            && !ar_engine->driveModel.active
+#endif
+        )
         {
             torque *= 2.0f; // Required to stay backwards compatible
         }
