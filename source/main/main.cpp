@@ -33,6 +33,7 @@
 #include "GameContext.h"
 #ifdef ROR_FAHRSCHULE
 #include "training/SchoolGame.h"
+#include "training/Pacing.h"
 #endif
 #include "GfxScene.h"
 #include "GUI_DirectionArrow.h"
@@ -2068,7 +2069,16 @@ int main(int argc, char *argv[])
                 float dt = std::chrono::duration<float>(std::chrono::high_resolution_clock::now() - start_time).count();
 #ifdef ROR_FAHRSCHULE
                 static const bool schoolPacing = std::getenv("FAHRSCHULE") != nullptr;
-                if (schoolPacing && dt < min_frame_time)
+                static const bool deadlines = std::getenv("SCHULE_DEADLINES") != nullptr;
+                if (schoolPacing && deadlines)
+                {
+                    using Clock = std::chrono::high_resolution_clock;
+                    static School::Deadline limiter;
+                    double start = std::chrono::duration<double>(start_time.time_since_epoch()).count();
+                    double due = limiter.next(start, start + dt, min_frame_time);
+                    std::this_thread::sleep_until(Clock::time_point(std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(due))));
+                }
+                else if (schoolPacing && dt < min_frame_time)
                     std::this_thread::sleep_until(start_time + std::chrono::duration_cast<std::chrono::high_resolution_clock::duration>(std::chrono::duration<double>(min_frame_time)));
                 else
 #endif

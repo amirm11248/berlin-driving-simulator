@@ -1,3 +1,4 @@
+#include "Pacing.h"
 #include "Wheel.h"
 #include "Feedback.h"
 #include <cassert>
@@ -30,6 +31,13 @@ static std::vector<int> sweep(int fps){
     return levels;
 }
 int main(){
+    Deadline d;double clockTime=1;
+    for(int i=0;i<300;i++)clockTime=d.next(clockTime,clockTime+.012,1./30)+.002;
+    assert(std::abs(clockTime-11.002)<1e-6);
+    Budget budget;for(int i=0;i<240;i++)budget.update(.05,30,0);
+    assert(budget.tier==1);
+    for(int i=0;i<2040;i++)budget.update(.033,30,0);
+    assert(budget.tier==0);
     auto a=sweep(20),b=sweep(30),c=sweep(60);
     double error=0,energy=0;
     for(size_t i=0;i<a.size();i++){
