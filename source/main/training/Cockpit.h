@@ -12,7 +12,7 @@ struct Mirror {
     void create(Ogre::SceneManager* scene,int id){
         auto name="LindeRear"+std::to_string(id);
         texture=Ogre::TextureManager::getSingleton().createManual(name,"General",Ogre::TEX_TYPE_2D,
-            id?240:448,128,0,Ogre::PF_R8G8B8,Ogre::TU_RENDERTARGET);
+            id?360:672,192,0,Ogre::PF_R8G8B8,Ogre::TU_RENDERTARGET);
         target=texture->getBuffer()->getRenderTarget();
         target->setAutoUpdated(false);
         camera=scene->createCamera(name);

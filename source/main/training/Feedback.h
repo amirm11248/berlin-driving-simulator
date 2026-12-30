@@ -6,6 +6,9 @@
 extern "C" {
 #ifdef SCHOOL_MOCK
 struct g920;
+struct g920_condition {int left_coeff,right_coeff;unsigned left_saturation,right_saturation,deadband;int center;};
+enum {G920_COND_DAMPER=7};
+int g920_ff_condition(g920*,int,int,const g920_condition*,unsigned);
 int g920_ff_idle(g920*);
 int g920_ff_constant(g920*,int,int,unsigned);
 int g920_ff_play(g920*,int);
@@ -48,7 +51,12 @@ struct SteeringFeel {
         float trail=1-.72f*clamp((axle.slip-.75f)/2.25f)*clamp((std::abs(kmh)-8)/15);
         float rack=trail*(.91f*std::tanh(-axle.rack/85.f)+.09f*steer);
         // Candidate keeps mechanical rack load independent of inferred tyre trail.
-        if(physical)rack=std::tanh(-axle.rack/85.f);
+        if(physical){
+            // Preserve mechanical load. Approximate caster return from steering
+            // travel, reducing aligning torque near the tyre grip limit.
+            float caster=clamp(kmh/18.f)*trail*.32f*std::tanh(steer*3.2f);
+            rack=.82f*std::tanh(-axle.rack/85.f)+caster;
+        }
         float assist=.45f+.55f*clamp(std::abs(kmh)/45.f);
         filtered+=(rack-filtered)*dt/(.034f+dt);
         if(contact<=0||rolling<=0){filtered=road=slowRise=0;}
@@ -97,7 +105,7 @@ struct Feedback {
         }
         return 51;
     }
-    std::atomic<unsigned> sent{0};
+    std::atomic<unsigned> sent{0},damperPlays{0},faults{0};
     std::thread worker;
     SteeringFeel feel;
     std::mutex inputLock;
@@ -107,14 +115,14 @@ struct Feedback {
     std::atomic<double> published{0},reportStamp{0},consumed{0},downloaded{0},played{0};
     std::atomic<unsigned> samples{0},clips{0},limits{0},missed{0},inputSeq{0};
     float velocity=0;
-    void submit(float steer,float speed,float dt,const FrontAxle& axle,float rate,double report,unsigned seq,bool fullStrength=false){
+    void submit(float steer,float speed,float dt,const FrontAxle& axle,float rate,double report,unsigned seq,bool fullStrength=false,float ramp=1.f){
         if(!enabled||gain<=0||!axle.valid()||!std::isfinite(steer+speed+gain+damping+detail+rate)
            ||!(dt>0&&dt<=.05f)){stop();return;}
         std::lock_guard<std::mutex> guard(inputLock);
         if(mode!=Free&&mode!=Drive)return;
         if(mode==Free){feel={};feel.previous=steer;published=0;demand=0;}
         velocity=rate;reportStamp=report;inputSeq=seq;
-        config={std::min(gain,fullStrength?.75f:.05f),damping,detail,physical};
+        config={clamp(ramp)*std::min(gain,fullStrength?.75f:.05f),damping,detail,physical};
         useSolver=true;stamp=now();
         Mode expected=Free;mode.compare_exchange_strong(expected,Drive);
     }
@@ -147,7 +155,7 @@ struct Feedback {
             char err[256]={};
             auto g=g920_open(service,err,sizeof err);
             IOObjectRelease(service);
-            if(!g){fprintf(stderr,"G920: %s\n",err);mode=Failed;return;}
+            if(!g){++faults;fprintf(stderr,"G920: %s\n",err);mode=Failed;return;}
             run(g);
             g920_close(g);
         });
@@ -158,7 +166,8 @@ struct Feedback {
         const char* fault=nullptr;
         if(g920_ff_idle(g))fault="Spring release failed";
         else mode.compare_exchange_strong(expected,Free);
-        int slot=0;
+        int slot=0,damperSlot=0,drag=0;
+        double refresh=0;
         uint64_t activeGeneration=0;
         double previousWrite=0;
         int previousLevel=0;
@@ -173,17 +182,26 @@ struct Feedback {
             {
                 std::lock_guard<std::mutex> guard(inputLock);
                 token=epoch;
+                if(mode!=Drive||!useSolver||previousToken!=token)drag=0;
                 if(mode==Drive&&useSolver){
                     // Integrate each observation once. Only one USB write per slot.
                     for(int i=0;i<12;++i){
                         auto s=rackBus().pop();
                         if(!s.serial)break;
-                        if(!s.valid()||s.generation!=rackBus().generation||!fresh(now(),s.published)){
+                        // Discard expired backlog, never replay it to the motor.
+                        if(s.generation!=rackBus().generation||!fresh(now(),s.published))continue;
+                        if(!s.valid()){
                             demand=0;feel={};published=0;mode=Free;break;
                         }
                         activeGeneration=s.generation;
                         consumed=now();published=s.published;
-                        float rate=fresh(now(),reportStamp)?velocity:0;
+                        // Compute motion resistance in the wheel firmware, independent of
+                        // Cocoa report batching. Reserve headroom for both effects.
+                        auto axle=axleFrom(s);
+                        float load=.5f*(clamp(axle.leftLoad/600.f)+clamp(axle.rightLoad/600.f));
+                        float parking=1-clamp(std::abs(s.speed)*3.6f/10.f);
+                        drag=config.physical?int(32767*config.gain*load*(.5f*config.damping+.22f*parking)):0;
+                        float rate=!config.physical&&fresh(now(),reportStamp)?velocity:0;
                         demand=replayWindow(feel,s,rate,config.gain,config.damping,config.detail,config.physical);
                         ++age[std::min(51u,unsigned(1000*(consumed.load()-s.published)))];
                         rackValue=feel.rackChannel;roadValue=feel.roadChannel;dampingValue=feel.dampingChannel;
@@ -200,12 +218,37 @@ struct Feedback {
                     }else{
                         level=demand;
                         if(useSolver&&level){
+                            int room=std::max(0,int(32767*config.gain)-drag);
+                            level=std::max(-room,std::min(room,level));
                             if(previousToken!=token)previousLevel=0;
                             int step=std::max(1,int(5400*writeDt*std::max(1.f,config.gain/.05f)));
                             level=std::max(previousLevel-step,std::min(previousLevel+step,level));
                         }
                     }
                 }
+            }
+            auto current=[&]{
+                return mode==Drive&&epoch==token&&fresh(now(),stamp)&&
+                    (!activeGeneration||(activeGeneration==rackBus().generation&&fresh(now(),published)));
+            };
+            if(!current())drag=level=0;
+            if(!drag||previousToken!=token){
+                if(damperSlot&&!release(g,damperSlot)){fault="Damper cleanup failed";break;}
+                damperSlot=0;
+            }
+            if(drag&&(!damperSlot||now()>=refresh)){
+                unsigned cap=unsigned(drag);
+                int coefficient=std::min(32767,drag*4);
+                g920_condition c{coefficient,coefficient,cap,cap,0,0};
+                int id=g920_ff_condition(g,damperSlot,G920_COND_DAMPER,&c,50);
+                if(id<=0){fault="Damper download failed";break;}
+                if(damperSlot&&id!=damperSlot){release(g,id);fault="Unexpected damper slot";break;}
+                damperSlot=id;
+                if(current()){
+                    if(g920_ff_play(g,id)){fault="Damper playback failed";break;}
+                    ++damperPlays;
+                    refresh=now()+.016;
+                }else{level=0;refresh=0;}
             }
             previousToken=token;
             if(!level){
@@ -221,8 +264,7 @@ struct Feedback {
                 if(slot && id!=slot){release(g,id);fault="Unexpected effect slot";break;}
                 slot=id;
                 downloaded=now();
-                if(mode==Drive&&epoch==token&&fresh(now(),stamp)&&
-                   (!activeGeneration||(activeGeneration==rackBus().generation&&fresh(now(),published)))){
+                if(current()){
                     if(g920_ff_play(g,slot))fault="Effect playback failed";
                     else {
                         previousLevel=level;++sent;played=now();
@@ -234,7 +276,9 @@ struct Feedback {
             std::this_thread::sleep_for(std::chrono::duration<double>(std::max(.0005,t+.005-now())));
         }
         if(slot&&!release(g,slot))fault="Effect cleanup failed";
+        if(damperSlot&&!release(g,damperSlot))fault="Damper cleanup failed";
         if(fault){
+            ++faults;
             fprintf(stderr,"G920: %s (%s)\n",fault,g920_error(g));
             demand=0;mode=Failed;
         }
@@ -252,6 +296,10 @@ struct Feedback {
         if(!axle.valid()||!std::isfinite(steer)||!std::isfinite(kmh)||!(dt>0&&dt<=.05f)){
             stop();return;
         }
+        // Match submit(): publish demand and heartbeat as one observation.
+        std::lock_guard<std::mutex> guard(inputLock);
+        m=mode.load();
+        if(m!=Free&&m!=Drive)return;
         if(m==Free){feel={};feel.previous=steer;}
         demand=feel.update(steer,kmh,dt,gain,damping,detail,axle);
         stamp=now();

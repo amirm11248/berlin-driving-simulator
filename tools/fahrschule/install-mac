@@ -1,0 +1,25 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+profile="$HOME/Library/Application Support/Fahrschule Berlin/RigsOfRods"
+export SCHULE_CITY=1
+python3 tools/fahrschule/assets.py "$profile/mods"
+python3 tools/fahrschule/pack.py "$profile/mods"
+python3 tools/fahrschule/motorway.py "$profile/mods"
+python3 tools/fahrschule/display.py "$profile/config"
+stage=$(mktemp -d)
+app="$stage/Fahrschule Berlin.app"
+ditto build-local/RigsOfRods.app "$app"
+clang -fobjc-arc -framework Cocoa tools/fahrschule/Launcher.m -o "$app/Contents/MacOS/Fahrschule"
+plist="$app/Contents/Info.plist"
+plutil -replace CFBundleName -string 'Fahrschule Berlin' "$plist"
+plutil -replace CFBundleExecutable -string Fahrschule "$plist"
+plutil -replace CFBundleIdentifier -string de.fahrschule.berlin.local "$plist"
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"
+dest="/Applications/Fahrschule Berlin.app"
+if [[ -e "$dest" ]];then
+    [[ $(plutil -extract CFBundleIdentifier raw "$dest/Contents/Info.plist") == de.fahrschule.berlin.local ]]
+    mv "$dest" "$stage/Previous.app"
+fi
+mv "$app" "$dest"

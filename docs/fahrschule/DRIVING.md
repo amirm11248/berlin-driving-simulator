@@ -23,7 +23,7 @@ Open **Berlin Free Drive.command** in the repository folder. City launchers star
 | Steer | Left and Right | Wheel |
 | Shift up and down | E and Q | Right and left paddles |
 | Neutral | X | X |
-| Reverse | Hold Y in neutral with clutch and brake for half a second at rest | Same |
+| Reverse | Q from neutral at rest | Left paddle from neutral at rest. Release accelerator and hold clutch in manual mode. |
 | Parking brake | P | B |
 | Indicators | J and L, tap again to cancel | LSB and RSB |
 | Look back from the seat | Hold R | D-pad up |
@@ -36,7 +36,7 @@ Open **Berlin Free Drive.command** in the repository folder. City launchers star
 
 The three input bars show clutch, brake and accelerator. Start in neutral with the brake applied. For first gear hold the clutch, tap E and release P. Add throttle and ease off the clutch. If stalled, select neutral and restart. In gear the starter requires the clutch fully depressed and the brake applied.
 
-**Automatic.** Select Automatic transmission in M. Start the engine in neutral. Hold the brake at rest, tap E or the right paddle for Drive and release the parking brake. Use X for neutral, then hold the brake and Y for reverse. This mode operates the clutch and shifts the same gearbox automatically. Manual mode preserves clutch control and stalling.
+**Automatic.** Select Automatic transmission in M. Start the engine in neutral. At rest with the accelerator released, tap the left paddle (Q) for D → N → R or the right paddle (E) for R → N → D. X is optional for neutral. This mode operates the clutch and shifts the same gearbox automatically. Manual mode preserves clutch control and stalling.
 
 **H-pattern.** In manual mode, enable the shifter only with a Driving Force lever attached to the G920. Press the clutch pedal before changing gates. Reverse requires the brake at rest. The decoder recognises six forward positions and reverse, but the car can select only its own ratios. Disable the option to restore the paddles.
 

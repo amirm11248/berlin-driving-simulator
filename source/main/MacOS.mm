@@ -73,6 +73,16 @@ int  g_terminate_calls = 0;
     g_resize_pending = true;
 }
 
+- (void)windowDidEnterFullScreen:(NSNotification*)notification
+{
+    g_resize_pending = true;
+}
+
+- (void)windowDidExitFullScreen:(NSNotification*)notification
+{
+    g_resize_pending = true;
+}
+
 - (void)windowDidChangeBackingProperties:(NSNotification*)notification
 {
     (void)notification; // moved to a display with a different scale factor
@@ -139,6 +149,9 @@ static void BuildMainMenu()
     [window_menu addItemWithTitle:@"Zoom"
                            action:@selector(performZoom:)
                     keyEquivalent:@""];
+    NSMenuItem* fullscreen = [window_menu addItemWithTitle:@"Toggle Full Screen"
+        action:@selector(toggleFullScreen:) keyEquivalent:@"f"];
+    [fullscreen setKeyEquivalentModifierMask:NSEventModifierFlagControl | NSEventModifierFlagCommand];
     [window_item setSubmenu:window_menu];
 
     [NSApp setMainMenu:main_menu];
@@ -183,8 +196,11 @@ void AttachToWindow(void* ns_window)
         [window setAcceptsMouseMovedEvents:YES]; // OIS's Cocoa mouse needs move events
         [window setReleasedWhenClosed:NO];
         [window setStyleMask:([window styleMask]
+                              | NSWindowStyleMaskResizable
                               | NSWindowStyleMaskClosable
                               | NSWindowStyleMaskMiniaturizable)];
+        [window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
+        [[window standardWindowButton:NSWindowZoomButton] setEnabled:YES];
         [window makeKeyAndOrderFront:nil];
     }
 }

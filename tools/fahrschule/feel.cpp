@@ -6,6 +6,18 @@ static int sample(SteeringFeel& feel,FrontAxle axle,float speed=30,float detail=
     return feel.update(0,speed,1.f/60,.05f,.12f,detail,axle);
 }
 int main(){
+    auto restoring=[](float steer,float speed,float load,float slip,float velocity){
+        SteeringFeel state;
+        for(int i=0;i<200;++i)
+            state.update(steer,speed,.005f,.5f,.21f,.26f,{0,load,load,0,0,slip},velocity,true);
+        return state.level;
+    };
+    int leftward=restoring(.4f,45,1200,0,0);
+    assert(leftward>0&&leftward==-restoring(-.4f,45,1200,0,0));
+    assert(!restoring(.4f,0,1200,0,0)&&!restoring(.4f,45,0,0,0));
+    assert(restoring(.4f,45,1200,4,0)<leftward);
+    assert(restoring(.4f,45,1200,0,-.5f)<leftward);
+    assert(restoring(.4f,6,1200,0,0)<leftward);
     FrontAxle turn{-50,1300,1500,0,0};
     SteeringFeel feel;
     for(int i=0;i<60;++i)assert(!sample(feel,turn,0));

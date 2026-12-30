@@ -37,6 +37,10 @@ if path.stem in ('abs','swerve'):
     assert any(int(a[2 if path.stem=='abs' else 4]) for a in aids)
     print("PASS intervention",path.stem)
     sys.exit(0)
+if path.stem=='reverse':
+    assert min(r['kmh'] for r in rows)<-2 and any(r['gear']==-1 for r in rows) and abs(last['kmh'])<.5
+    print('PASS reverse engagement, motion and braking')
+    sys.exit(0)
 if path.stem=='gears':
     from itertools import groupby
     gears=[g for g,_ in groupby(r['gear'] for r in rows)]

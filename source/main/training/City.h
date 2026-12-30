@@ -142,6 +142,11 @@ struct District{
         }
         face(a-f*2.095f-r*.25f+y*.39f,r*.5f,y*.12f,paint);
     }
+    void indicator(V a,V f,bool left){
+        V side=f.crossProduct(y)*(left?-1.f:1.f);
+        for(float end:{-2.11f,2.11f})
+            face(a+f*end+side*.69f+y*.52f,side*.2f,y*.15f,C(1,.55,.02));
+    }
     void circle(V center){
         for(int i=0;i<64;i++){
             float a=i*.09817477f,b=a+.09817477f;

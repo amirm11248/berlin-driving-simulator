@@ -7,6 +7,7 @@ struct Silent {
     void transit(V,V,bool,bool,bool){}
     void cyclist(V,V,float){}
     void car(V,V,int,bool){}
+    void indicator(V,V,bool){}
 };
 void drawWalker(const Walker&,Silent&,int){}
 void signals(Silent&,float){}

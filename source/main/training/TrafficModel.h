@@ -39,7 +39,10 @@ struct Walker{
 
 };
 
+inline int& trafficDensity(){static int level=1;return level;}
 struct Driver{
+    bool local=false,passing=false;
+    float west=0,east=0,north=0,south=0,offset=0;
     float distance=0,speed=0;
     bool amberStop=false,shortRoute=false;
     int trips=0;
@@ -54,11 +57,12 @@ struct Driver{
         float west=cross?330:202,east=cross?694:822,north=cross?74:202,south=cross?950:822;
         if(id>=24){west=74;east=950;north=458;south=694;}
         if(id>=32){west=shortRoute?202:74;east=1206;north=74;south=1206;}
+        if(local){west=this->west;east=this->east;north=this->north;south=this->south;}
         float rad=id%2?8.2f:11.8f,arc=rad*1.5707963f;
         float width=east-west,height=south-north,total=2*(width+height)+4*arc;
         // Change the next turn only on the common straight. Both routes
         // share the east tangent, so changing route cannot jump a vehicle.
-        if(id>=32&&id%2==0&&distance>=total){
+        if(!local&&id>=32&&id%2==0&&distance>=total){
             distance-=total;
             shortRoute=((++trips+id/2)%3)!=0;
             width=east-(shortRoute?202.f:74.f);west=east-width;
@@ -80,7 +84,7 @@ struct Driver{
             pos=a[(i+1)%4]+(u*std::sin(t)-v*std::cos(t))*rad;
         }
         if(id%2)f=-f;
-        if(id>=32&&i==0&&f.x>.9f){
+        if((local||id>=32)&&i==0&&f.x>.9f){
             // Pass the double-parked van, returning smoothly on the far side.
             float t=clamp((23-std::abs(pos.x-369.5f))/16);
             pos.z-=1.65f*t*t*(3-2*t);
@@ -88,7 +92,7 @@ struct Driver{
             f.normalise();
         }
         if(bike(id)&&d<span)pos+=f.crossProduct(V::UNIT_Y)*(.68f*clamp(std::min(d,span-d)/8));
-        if(id>=24&&id<32&&(i==0||i==2))for(float cx:{448.f,704.f}){
+        if(local?(i==0&&(north==458||north==714)):(id>=24&&id<32&&(i==0||i==2)))for(float cx:{448.f,704.f}){
             float delta=pos.x-cx;
             if(std::abs(delta)>=19)continue;
             float k=.165347f;
@@ -97,7 +101,7 @@ struct Driver{
             f.z=-sign*4.25f*k*std::sin(k*delta)*f.x;
             f.normalise();
         }
-        if(cross&&i==3)for(float cz:{448.f,704.f}){
+        if(local?(i==1&&(west==458||west==714)):(cross&&i==3))for(float cz:{448.f,704.f}){
             float delta=pos.z-cz;
             if(std::abs(delta)>=19)continue;
             float k=.165347f;
@@ -185,6 +189,7 @@ struct CityTraffic {
         }
     }
 
+#include "LocalTraffic.inc"
     template<typename Batch>
     void update(Batch& batch,V player,V heading,V velocity,float dt,float measuredSpeed,float drawDistance){
         static const bool test=std::getenv("SCHULE_TRAFFIC_TEST")&&std::getenv("SCHULE_TEST");
@@ -312,17 +317,46 @@ struct CityTraffic {
             if(dt>0&&w.active&&kmh>1&&nose.squaredDistance(w.position())<5)
                 monitor.warn("Give pedestrians room to cross");
         }
+        const bool local=!std::getenv("SCHULE_TEST")&&!audit;
+        if(local)populate(player,heading);
+        int n=local?active:count;
         if(indexed){
             grid={};
-            for(int j=0;j<count;j++)grid.add(cars[j].pos.x,cars[j].pos.z,j);
+            for(int j=0;j<n;j++)grid.add(cars[j].pos.x,cars[j].pos.z,j);
         }
         Driver previous[count];
-        std::copy(cars,cars+count,previous);
-        for(int i=0;i<count;i++){
+        std::copy(cars,cars+n,previous);
+        for(int i=0;i<n;i++){
             Driver& car=cars[i];
+            if(local&&!car.local)continue;
             float want=i>=32?6.9f:4.5f+i%4*1.6f;
             bool bus=car.bus(i),bike=car.bike(i);
             float half=car.half(i);
+            if(local&&!bike&&!bus){
+                auto right=car.f.crossProduct(V::UNIT_Y);
+                V delta=player-car.pos;
+                float gap=delta.dotProduct(car.f), lateral=delta.dotProduct(right);
+                bool vertical=std::abs(car.f.z)>.9f;
+                int street=std::lround(((vertical?car.pos.x:car.pos.z)-64)/128);
+                want=street==0||street==7||street==9?8.f:10.f+.85f*(i%5);
+                if(!vertical&&street==2&&car.pos.x>310&&car.pos.x<438)want=1.9f;
+                float coordinate=vertical?car.pos.z:car.pos.x;
+                float next=64-std::remainder(coordinate-128,128.f)*(vertical?car.f.z:car.f.x);
+                float gain=want-velocity.dotProduct(car.f);
+                float need=want*(gap+11)/std::max(1.f,gain)+16;
+                bool clear=street!=4&&street!=0&&street!=7&&street!=9&&
+                    heading.dotProduct(car.f)>.97f&&std::abs(lateral)<1.1f&&
+                    gap>10&&gap<26&&gain>5&&next>need&&next<110&&
+                    std::abs(car.f.x*car.f.z)<.01f;
+                if(clear)for(int j=0;j<n;j++)if(j!=i){
+                    V d=previous[j].pos-car.pos;
+                    float a=d.dotProduct(car.f);
+                    if(a>-9&&a<(previous[j].f.dotProduct(car.f)<0?need*2.2f:gap+16)&&std::abs(d.dotProduct(right))<5){clear=false;break;}
+                }
+                if(clear)car.passing=true;
+                if(gap< -10||heading.dotProduct(car.f)<.8f||gap>35||next<15)car.passing=false;
+                car.offset+=clamp((car.passing?3.25f:0.f)-car.offset,-1.65f*dt,1.65f*dt);
+            }
             if(bike)want=3.9f;
             if(bus&&std::abs(car.pos.z-192)<3&&std::abs(car.f.x)>.99f){
                 int stopId=std::lround(car.pos.x/128);
@@ -344,7 +378,7 @@ struct CityTraffic {
                     want=std::min(want,std::max(0.f,(along-half-length-1.84f)*.52f));
             };
             // Wait for oncoming traffic before swinging out past the van.
-            if(i>=32&&car.f.x>.9f&&car.pos.z<68&&car.pos.x>310&&car.pos.x<347){
+            if((local||i>=32)&&car.f.x>.9f&&car.pos.z<68&&car.pos.x>310&&car.pos.x<347){
                 auto approaching=[&](V p,V v){
                     return p.x>345&&p.x<398+std::max(0.f,-v.x)*4&&p.z>60&&p.z<65&&v.x<.1f;
                 };
@@ -352,8 +386,8 @@ struct CityTraffic {
                 for(auto& other:previous)busy|=approaching(other.pos,other.f*other.speed);
                 if(busy)want=approach(want,346-car.pos.x);
             }
-            follow(player,2.1f);
-            for(int j=0;j<count;j++)if(j!=i)follow(previous[j].pos,previous[j].half(j));
+            if(!car.passing||car.offset<1.6f)follow(player,2.1f);
+            for(int j=0;j<n;j++)if(j!=i)follow(previous[j].pos,previous[j].half(j));
             auto right=car.f.crossProduct(V::UNIT_Y);
             for(auto& w:walkers){
                 if(!w.active)continue;
@@ -394,7 +428,7 @@ struct CityTraffic {
                 };
                 yield(player,heading,velocity);
                 auto candidates=indexed?grid.nearby(node.x,node.z,34):~uint64_t(0);
-                for(int j=0;j<count;j++)if(j!=i&&(candidates&(uint64_t(1)<<j))){
+                for(int j=0;j<n;j++)if(j!=i&&(candidates&(uint64_t(1)<<j))){
                     auto& other=previous[j];
                     yield(other.pos,other.f,other.f*other.speed);
                 }
@@ -403,7 +437,7 @@ struct CityTraffic {
             // A spawn or a changing gap can put us beyond the usual stop
             // line. Keep checking crossing traffic until the tail clears.
             if(along<stop&&along> -half-3&&!circle){
-                for(int j=0;j<count;++j){
+                for(int j=0;j<n;++j){
                     auto& other=previous[j];
                     if(i==j||std::abs(car.f.dotProduct(other.f))>.2f)continue;
                     V d=other.pos-car.pos;
@@ -420,15 +454,20 @@ struct CityTraffic {
             }
             bool braking=want<car.speed;
             car.speed+=clamp(want-car.speed,-5.f*dt,1.5f*dt);
-            if(car.pos.squaredDistance(player)<19 && (player-car.pos).dotProduct(car.f)>0)car.speed=0;
+            if(car.pos.squaredDistance(player)<19 && std::abs((player-car.pos).dotProduct(right))<2.1f && (player-car.pos).dotProduct(car.f)>0)car.speed=0;
             car.distance+=(i%2?-1:1)*dt*car.speed;
 
             car.locate(i);
+            if(local)car.pos-=car.f.crossProduct(V::UNIT_Y)*car.offset;
             if(draw&&car.pos.squaredDistance(player)<drawDistance*drawDistance){
                 if(!bike)listen(0,car.pos,car.speed);
                 if(bus)batch.transit(car.pos,car.f,false,braking,car.dwell>0&&std::fmod(clock,1.f)<.5f);
                 else if(bike)batch.cyclist(car.pos,car.f,car.distance*2);
-                else batch.car(car.pos,car.f,i,braking);
+                else {
+                    batch.car(car.pos,car.f,i,braking);
+                    if((car.passing||car.offset>.05f)&&std::fmod(clock,.72f)<.36f)
+                        batch.indicator(car.pos,car.f,car.passing);
+                }
             }
             V rel=player-car.pos;
             if(dt>0&&bike&&heading.dotProduct(car.f)>.86f&&velocity.dotProduct(car.f)>car.speed+.4f&&

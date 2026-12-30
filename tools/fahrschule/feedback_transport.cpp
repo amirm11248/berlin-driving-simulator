@@ -9,6 +9,7 @@ static bool failStop=false,failDestroy=false;
 static bool reject=false,failPlay=false;
 extern "C" {
 int g920_feature_index(g920*,uint16_t f){assert(f==0x8123);return 11;}
+int g920_ff_condition(g920*,int,int,const g920_condition*,unsigned){assert(false);return -1;}
 int g920_ff_idle(g920*){return 0;}
 int g920_ff_stop(g920*,int id){assert(id==2);++stops;return failStop?-1:0;}
 int g920_ff_destroy(g920*,int id){assert(id==2);++destroys;return failDestroy?-1:0;}

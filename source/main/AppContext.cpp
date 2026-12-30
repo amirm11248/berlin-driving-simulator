@@ -409,7 +409,7 @@ bool AppContext::SetUpRendering()
 
     // Create render window
     m_render_window = Ogre::Root::getSingleton().createRenderWindow (
-        "Rigs of Rods version " + Ogre::String (ROR_VERSION_STRING),
+        std::getenv("FAHRSCHULE") ? Ogre::String("Fahrschule Berlin") : "Rigs of Rods version " + Ogre::String (ROR_VERSION_STRING),
         width, height, ropts["Full Screen"].currentValue == "Yes", &miscParams);
 
 #if OGRE_PLATFORM == OGRE_PLATFORM_APPLE

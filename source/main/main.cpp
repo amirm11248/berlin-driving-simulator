@@ -359,6 +359,15 @@ int main(int argc, char *argv[])
             App::GetAppContext()->PrepareProfiler();
 #if OGRE_PLATFORM == OGRE_PLATFORM_APPLE
             RoR::MacOS::PumpEvents();
+            if (RoR::MacOS::ConsumeResizeEvent())
+            {
+                auto* window = App::GetAppContext()->GetRenderWindow();
+                if (window && !window->isClosed())
+                {
+                    window->windowMovedOrResized();
+                    App::GetInputEngine()->windowResized(window);
+                }
+            }
             if (RoR::MacOS::ConsumeQuitRequest())
             {
                 App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));

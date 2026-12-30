@@ -1356,6 +1356,11 @@ void LogBeamNodes(RoR::Str<L>& msg, beam_t& beam) // Internal helper
 
 void Actor::CalcBeams(bool trigger_hooks)
 {
+    bool protect = false;
+#ifdef ROR_FAHRSCHULE
+    static const bool schoolMode = std::getenv("FAHRSCHULE") != nullptr;
+    protect = schoolMode && ar_filename == "accord.truck";
+#endif
     for (int i = 0; i < ar_num_beams; i++)
     {
         if (!ar_beams[i].bm_disabled && !ar_beams[i].bm_inter_actor)
@@ -1430,7 +1435,7 @@ void Actor::CalcBeams(bool trigger_hooks)
                     }
 
                     // If support beam is extended the originallength * break_limit, break and disable it
-                    if (difftoBeamL > ar_beams[i].L * break_limit)
+                    if (!protect && difftoBeamL > ar_beams[i].L * break_limit)
                     {
                         ar_beams[i].bm_broken = true;
                         ar_beams[i].bm_disabled = true;
@@ -1466,7 +1471,7 @@ void Actor::CalcBeams(bool trigger_hooks)
 
             // Fast test for deformation
             float len = std::abs(slen);
-            if (len > ar_beams[i].minmaxposnegstress)
+            if (!protect && len > ar_beams[i].minmaxposnegstress)
             {
                 if (ar_beams[i].bm_type == BEAM_NORMAL && ar_beams[i].bounded != SHOCK1 && k != 0.0f)
                 {
