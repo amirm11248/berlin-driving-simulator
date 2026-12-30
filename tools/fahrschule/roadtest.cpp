@@ -39,6 +39,16 @@ int main(){
     r.line(2,1,3,false,true,true);r.line(2,-.1f,3,false,true,true);assert(r.remaining);
     r.advance(5,0,50);r.arrowPending=true;r.turn(false,false);assert(r.remaining);
     r.advance(5,0,50);r.arrowPending=true;r.turn(true,true);assert(r.remaining);
+    HillAssist assist;
+    for(int gear:{1,-1}){
+        float incline=gear*.06f;
+        assist.apply(.05f,.6f,0,incline,gear,1,0,false,true);
+        assert(assist.apply(.05f,0,0,incline,gear,1,0,false,true)>.59f);
+        for(int i=0;i<32;i++)assist.apply(.05f,0,0,incline,gear,1,0,false,true);
+        assert(assist.remaining==0);
+        assist.apply(.05f,.6f,0,-incline,gear,1,0,false,true);
+        assert(!assist.apply(.05f,0,0,-incline,gear,1,0,false,true));
+    }
     Automatic a;assert(a.select(1,5,4100,30,.25,0,.1)==2);
     assert(a.select(2,5,1000,5,0,0,.8)==1);
     assert(a.clutch(1,0,0,1,.1)==1);

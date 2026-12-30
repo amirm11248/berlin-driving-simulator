@@ -74,6 +74,8 @@ static bool slowPlay=false;
 static int exercise=0;
 static const char* exerciseNames[]={"Free drive","Reverse right around a corner","Reverse parallel parking","Forward bay or angled parking","Turn around","Emergency stop","Reverse bay parking","Anfahren am Berg"};
 static Automatic gearbox;
+static HillAssist hill;
+static bool hillEnabled=false;
 static Cancel cancelSignal;
 static int resolution=1,cap=30,range=320,thermal=0;
 static float sideAngle=Optics::sideYaw,sideField=Optics::sideFov,centerField=Optics::centerFov;
@@ -142,7 +144,7 @@ static Controls c;
 static const char* warning="";
 static Stream& source(){return direct?wheel.input:keys;}
 static void pause(){
-    feedback.stop();
+    hill={};feedback.stop();
     keys.flush();wheel.input.flush();selector={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
@@ -179,6 +181,7 @@ static void park(ActorPtr a){
         }
     }
     gearbox={};cancelSignal={};
+    if(replay)hillEnabled=std::getenv("SCHULE_ASSIST")!=nullptr;
     if(replay)automatic=!std::strcmp(std::getenv("SCHULE_TEST"),"auto");
     assist()={};filtered=0;App::GetOverlayWrapper()->showDashboardOverlays(false,a);
     auto e=a->ar_engine;
@@ -311,6 +314,12 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         return v;
     }
     if(!std::strcmp(mode,"open")){
+        if(std::getenv("SCHULE_PARK")&&t>=2.2f){
+            v=padInput(std::max(0.f,t-2.5f),false);
+            if(t>=4.1f&&t<4.4f)v.buttons=Park;
+            return v;
+        }
+        if(t>=2.5f&&std::getenv("SCHULE_ASSIST"))return padInput(t-2.5f,false);
         if(t>=2.5f){
             auto& replayScript=script();
             replayScript.owner=actor;
@@ -568,6 +577,12 @@ bool drive(ActorPtr a,float frame){
     if(crank&&!e->hasContact())e->toggleContact();
     e->SetStarterInput(crank);
     a->ar_brake=c.brake;
+    if(hillEnabled&&!manualPause){
+        auto terrain=App::GetGameContext()->GetTerrain();
+        auto rear=p-f*spec.wheelbase;
+        float grade=(terrain->getHeightAt(p.x,p.z)-terrain->getHeightAt(rear.x,rear.z))/spec.wheelbase;
+        a->ar_brake=hill.apply(dt,c.brake,speed,grade,e->getGear(),c.clutch,e->trainingTorqueNm,a->getParkingBrake(),e->isRunning());
+    }
     auto& sounds=streetAudio();
     {
     Region audioRegion("audio");
@@ -986,6 +1001,10 @@ void panel(){
         if(!replay||!std::getenv("SCHULE_FPS"))graphics();
         if(thermal==3&&!replay&&!manualPause)pause();
         if(replay)thermal=MacOS::ThermalState();
+        if(replay&&thermal==3&&std::getenv("SCHULE_SECONDS")){
+            fprintf(stderr,"ABORT critical thermal state\n");
+            App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
+        }
         if(replay)fprintf(stderr,"POWER thermal=%d fps=%d mirrors=%.1f\n",thermal,App::gfx_fps_limit->getInt(),mirrorRate);
     }
     if(!replay){
@@ -1079,6 +1098,7 @@ void panel(){
             }
             ImGui::GetForegroundDrawList()->AddText(ImVec2(18,18),0xffffffff,line);
         }
+        if(hillEnabled&&hill.remaining>0)draw->AddText(ImVec2(22,size.y*.33f),IM_COL32_WHITE,"Berganfahrhilfe aktiv");
         if(guide.mode&&*instruction)draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,instruction);
         if(guide.mode==1){
             char coaching[128];
@@ -1136,6 +1156,7 @@ void panel(){
         if(thermal>=2)ImGui::TextUnformatted("Mac thermal pressure elevated. Check the current cap.");
         if(thermal==3)ImGui::TextUnformatted("Cooling down. Driving will pause until thermal pressure drops.");
         ImGui::Separator();
+        ImGui::Checkbox("Berganfahrhilfe (1.5 s, optional)",&hillEnabled);
         ImGui::Checkbox("Automatic transmission",&automatic);
         if(automatic)ImGui::TextUnformatted("Hold brake in N. E / right paddle for D, hold Y for R. X for N.");
         else if(direct)ImGui::Checkbox("H-pattern shifter (replace paddles)",&hPattern);
@@ -1267,7 +1288,7 @@ void panel(){
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
             feedback.gain=Feedback::defaultGain;feedback.enabled=true;
             feedback.detail=.22f;feedback.damping=.24f;sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;
-            cap=30;range=320;resolution=1;automatic=hPattern=false;
+            hillEnabled=false;cap=30;range=320;resolution=1;automatic=hPattern=false;
             cabin.volume=.55f;mirrorRate=15;turnRate=1.25f;
         }
 

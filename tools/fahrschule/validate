@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Sequential validation. Never opens a physical G920."""
+import argparse, json, os, platform, subprocess, sys, time
+from pathlib import Path
+here=Path(__file__).resolve().parent
+root=here.parents[1]
+out=root.parent/'.build'/'validation'
+out.mkdir(parents=True,exist_ok=True)
+parser=argparse.ArgumentParser()
+parser.add_argument('--mac',action='store_true',help='build release and run native Mac tests')
+parser.add_argument('--soak',action='store_true',help='include three 10-minute pairs and a 45-minute run')
+args=parser.parse_args()
+if args.mac and sys.platform!='darwin':sys.exit('Native suite requires macOS')
+if args.soak and not args.mac:sys.exit('Use --mac with --soak')
+env={k:v for k,v in os.environ.items() if not k.startswith('SCHULE_')}
+summary=dict(schema=1,platform=platform.platform(),hardware='pending',energy='unknown',
+             commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),checks={})
+report=out/('mac.json' if args.mac else 'portable.json')
+def run(name,cmd,*params,**settings):
+    print(name,flush=True)
+    path=out/(name+'.log')
+    start=time.monotonic()
+    with path.open('w') as stream:
+        result=subprocess.run([here/cmd,*params],cwd=root,env={**env,**settings},stdout=stream,stderr=subprocess.STDOUT)
+    summary['checks'][name]=dict(exit=result.returncode,seconds=round(time.monotonic()-start,2),log=path.name)
+    report.write_text(json.dumps(summary,indent=2))
+    if result.returncode:print('FAILED',path,flush=True)
+    return not result.returncode
+if args.mac and not run('release','build'):sys.exit(1)
+run('portable','test')
+if args.mac:
+    for name in ('check-audio','check-city','check-road','check-starts','check-hold'):run(name,name)
+    for mode in ('left','right','recovery'):run(mode,'smoke',mode)
+    for mode in ('abs','swerve'):run(mode,'smoke',mode,SCHULE_PAD='accord')
+    for mode in ('mistakes','auto','stop50','circle','skid'):run(mode,'handling',mode)
+    for pref in ('write','read'):run('settings-'+pref,'smoke','gears',SCHULE_PREF_TEST=pref)
+    def bench(label,scene,*opts):
+        return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
+    for scene in ('compact','reverse','tram','garage','roundabout','surface-lane'):bench(scene,scene)
+    for cap in (20,30,60):bench(f'pad{cap}','flat-pad','--sweep','--cap',str(cap))
+    for grade in (0,3,6,10,15):
+        for downhill in (False,True):
+            for hold in ('foot','park','assist'):
+                bench(f'hill{grade}-{hold}-{"down" if downhill else "up"}','hill-grid','--hold',hold,'--grade',str(grade),*(['--downhill'] if downhill else []))
+    for kmh in (10,30,50):
+        for wet in (False,True):
+            for i in range(5):
+                bench(f'brake{kmh}-{"wet" if wet else "dry"}-{i}','brake','--kmh',str(kmh),*(['--wet'] if wet else []))
+    bench('timed-city','city-active','--minutes','4','--timing')
+    if args.soak:
+        for i in range(3):
+            for label in (('base','candidate') if i%2==0 else ('candidate','base')):
+                bench(label+str(i),'city-active','--minutes','10',*(['--deadlines'] if label=='candidate' else []))
+            run(f'pair{i}','bench','--compare',f'base{i}',f'candidate{i}')
+        bench('soak','city-active','--minutes','45')
+print(report)
+sys.exit(int(any(t['exit'] for t in summary['checks'].values())))

@@ -37,3 +37,24 @@ inline int gate(int bits){
     return -2;
 }
 }
+
+namespace School {
+// Optional training aid. Hold only pressure the driver actually applied.
+// The normal brake and tyre solver still decides whether the car moves.
+struct HillAssist {
+    float remaining=0,pressure=0;
+    float apply(float dt,float brake,float speed,float grade,int gear,float clutch,float torque,bool park,bool running){
+        if(!running||park||!gear||grade*(gear<0?-1:1)<.025f||std::abs(speed)>1||
+           !(dt>0&&dt<=.1f)||!std::isfinite(brake+grade+speed+torque+clutch)){
+            *this={};return brake;
+        }
+        if(brake>.3f&&std::abs(speed)<.25f&&clutch>.75f){
+            pressure=brake;remaining=1.5f;
+        }else{
+            remaining=std::max(0.f,remaining-dt);
+            if(torque>25&&clutch<.7f)remaining=std::min(remaining,.2f);
+        }
+        return std::max(brake,pressure*clamp(remaining/.2f));
+    }
+};
+}
