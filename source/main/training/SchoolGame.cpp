@@ -1,3 +1,4 @@
+#include "Grade.h"
 #include "Manual.h"
 #include "SchoolGame.h"
 #include "Wheel.h"
@@ -81,6 +82,7 @@ static int exercise=0;
 static const char* exerciseNames[]={"Free drive","Reverse right around a corner","Reverse parallel parking","Forward bay or angled parking","Turn around","Emergency stop","Reverse bay parking","Anfahren am Berg"};
 static Automatic gearbox;
 static HillAssist hill;
+static Grade support;
 static bool hillEnabled=false;
 static Cancel cancelSignal;
 static int resolution=1,cap=30,range=320,thermal=0;
@@ -202,7 +204,7 @@ static void park(ActorPtr a){
     assist()={};filtered=0;App::GetOverlayWrapper()->showDashboardOverlays(false,a);
     auto e=a->ar_engine;
     e->setAutoMode(SimGearboxMode::MANUAL);
-    e->offStart();manual={};
+    e->offStart();manual={};support={};
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
@@ -682,11 +684,24 @@ bool drive(ActorPtr a,float frame){
     if(crank&&!e->hasContact())e->toggleContact();
     e->SetStarterInput(crank);
     a->ar_brake=c.brake;
-    if(hillEnabled&&!manualPause){
-        auto terrain=App::GetGameContext()->GetTerrain();
-        auto rear=p-f*spec.wheelbase;
-        float grade=(terrain->getHeightAt(p.x,p.z)-terrain->getHeightAt(rear.x,rear.z))/spec.wheelbase;
-        a->ar_brake=hill.apply(dt,c.brake,speed,grade,e->getGear(),c.clutch,e->trainingTorqueNm,a->getParkingBrake(),e->isRunning());
+    if(!manualPause){
+        float heights[4];
+        for(int i=0;i<4;i++){
+            const auto& w=a->ar_wheels[i];
+            float total=0,y=0;
+            for(int j=0;j<w.wh_num_nodes&&!w.wh_is_detached;j++){
+                auto n=w.wh_nodes[j];
+                if(!n->nd_has_ground_contact&&!n->nd_has_mesh_contact)continue;
+                float weight=-n->nd_last_collision_force.y;
+                if(weight>0){total+=weight;y+=weight*n->RelPosition.y;}
+            }
+            heights[i]=total>10?y/total:NAN;
+        }
+        support.sample(dt,heights,spec.wheelbase,speed);
+        if(hillEnabled){
+            float demand=a->getTotalMass()*9.81f*std::abs(support.slope)*spec.radius/std::max(.1f,std::abs(e->getDriveRatio()));
+            a->ar_brake=hill.apply(dt,c.brake,speed,support.slope,e->getGear(),c.clutch,e->trainingTorqueNm,a->getParkingBrake(),e->isRunning(),demand);
+        }else hill={};
     }
     auto& sounds=streetAudio();
     {
@@ -1457,6 +1472,13 @@ void panel(){
                     review.clear();reviewing=false;drill={};instruction="";
                     practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
                     practice.target=targetBay;
+                    if(exercise==Practice::Hill){
+                        if(support.settled>=.4f&&support.slope*e->getGear()>0)practice.uphill=support.slope>0?1:-1;
+                        else{
+                            practice.running=false;
+                            snprintf(practice.result,sizeof practice.result,"%s",guide.english?"Stop uphill and select uphill gear":"Am Hang halten und Bergaufgang wählen");
+                        }
+                    }
                 }
                 ImGui::TextDisabled("Select at rest. Resume and stop for 1.4 s to score.");
             }

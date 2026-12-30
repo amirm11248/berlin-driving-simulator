@@ -530,6 +530,9 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
             // footbrake
             float abrake = ar_brake_force * ar_brake;
 #ifdef ROR_FAHRSCHULE
+            auto* brakes=ar_engine&&ar_engine->driveModel.active&&i<4?&ar_engine->driveModel:nullptr;
+            if(brakes)abrake=ar_brake_force*brakes->pressure;
+            float beforeBrake=ar_wheels[i].wh_torque;
             if (aid && aid->wheel == i && aid->pressure > 0 && !ar_parking_brake && wheel_slip < .22f)
             {
                 abrake = std::min(ar_brake_force, abrake + ar_brake_force * aid->pressure);
@@ -537,6 +540,9 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
             }
 #endif
 
+#ifdef ROR_FAHRSCHULE
+            if(brakes)abrake*=brakes->rotor[i].fade(350,300);
+#endif
             // handbrake
             float hbrake = 0.0f;
             if (ar_parking_brake && (ar_wheels[i].wh_braking != WheelBraking::FOOT_ONLY))
@@ -584,6 +590,12 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
             {
                 ar_wheels[i].wh_alb_coef = 1.0f;
             }
+#ifdef ROR_FAHRSCHULE
+            if(brakes){
+                float watts=std::abs((ar_wheels[i].wh_torque-beforeBrake)*ar_wheels[i].wh_speed/std::max(.01f,ar_wheels[i].wh_radius));
+                brakes->rotor[i].step(PHYSICS_DT,watts,3900,12+std::abs(ar_wheels[i].wh_speed));
+            }
+#endif
         }
 
         ar_wheels[i].debug_torque += ar_wheels[i].wh_torque / (float)num_steps;
@@ -1789,7 +1801,8 @@ void Actor::CalcNodes()
                 reaction-=n->nd_last_collision_force;
                 grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*School::gripScale(n->AbsPosition.x,n->AbsPosition.z);
             }
-            float torque=ar_brake_force*ar_brake;
+            auto& brakes=ar_engine->driveModel;
+            float torque=ar_brake_force*(brakes.active?brakes.pressure*brakes.rotor[i].fade(350,300):ar_brake);
             if(ar_parking_brake&&w.wh_braking!=WheelBraking::FOOT_ONLY)torque+=m_handbrake_force;
             available+=School::brakeCapacity(grip,1,torque,w.wh_radius);
         }

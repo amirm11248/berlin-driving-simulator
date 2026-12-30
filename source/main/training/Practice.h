@@ -14,6 +14,7 @@ struct Practice {
     unsigned hits=0;
     Observation view;
     double clock=0,signalTime=-100;
+    int uphill=0;
     float rollback=0,maxDecel=0,lastSpeed=0;
     int entry=-1,target=-1;
     float lastX=0,lastZ=0,lastFx=0,lastFz=0;
@@ -101,7 +102,7 @@ struct Practice {
         }
         if(!started&&kmh<.5f)return;
         started=true;reversed|=speed<-.5f;
-        rollback=std::max(rollback,-((px-x)*fx+(pz-z)*fz));
+        rollback=std::max(rollback,-float(uphill?uphill:1)*((px-x)*fx+(pz-z)*fz));
         if(dt>0&&brake>.08f)maxDecel=std::max(maxDecel,(lastSpeed-kmh)/(3.6f*dt));
         lastSpeed=kmh;
         if(kind==Bay||kind==BackBay){
@@ -149,7 +150,7 @@ struct Practice {
             pass=marked&&free&&side>0&&reversed&&error<=6&&std::abs(std::remainder((alongX?px:pz)-64,128))>15&&kerb>=0&&kerb<=.52f;
             snprintf(note,sizeof note,"Reverse %s   angle %.1f deg   kerb %.2f m",reversed?"yes":"no",error,kerb);
         }else if(kind==Hill){
-            pass=rollback<=.3f&&travel>3;
+            pass=uphill&&rollback<=.3f&&uphill*((px-x)*fx+(pz-z)*fz)>3;
             snprintf(note,sizeof note,"Rückrollen %.2f m",rollback);
         }else if(kind==Bay||kind==BackBay){
             pass=!sweptOutside&&(target<0||target==entry)&&entered&&entry==cell(px,pz)&&inBay(px,pz,dx,dz)&&forwardEntry==(kind==Bay);
