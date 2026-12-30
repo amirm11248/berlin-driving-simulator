@@ -1,6 +1,8 @@
 #pragma once
 #include "School.h"
+#ifndef SCHOOL_MOCK
 #include <IOKit/hid/IOHIDManager.h>
+#endif
 #include <chrono>
 #include <cstdio>
 
@@ -10,6 +12,7 @@ inline double now(){
     return duration<double>(steady_clock::now().time_since_epoch()).count();
 }
 // Cocoa main run loop owns callbacks and the consumer. No access on physics threads.
+#ifndef SCHOOL_MOCK
 struct Wheel {
     IOHIDManagerRef manager=nullptr;
     IOHIDDeviceRef device=nullptr;
@@ -121,4 +124,5 @@ struct Wheel {
         }
     }
 };
+#endif
 }

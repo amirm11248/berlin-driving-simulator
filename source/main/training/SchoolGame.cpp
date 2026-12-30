@@ -173,7 +173,9 @@ static Controls keyboard(float dt){
     return v;
 }
 // Synthetic pedals exercise the same selector and real RoR simulation.
-static Controls recording(float t){
+static int checkpoints=0;
+static double lastGate=0;
+static Controls recording(float t,Vector3 position,Vector3 direction){
     Controls v;
     const char* mode=std::getenv("SCHULE_TEST");
     if(!std::strcmp(mode,"auto")){
@@ -244,6 +246,42 @@ static Controls recording(float t){
         if(!std::strcmp(mode,"right"))v.steer=.24f;
         if(!std::strcmp(mode,"left"))v.steer=-.24f;
     }
+    if(!std::strcmp(mode,"open")){
+        v.gas=t<2.7f?0:t<6?.24f:t<16?.12f:0;
+        if(t>=16){v.brake=.65f;v.clutch=1;}
+        return v;
+    }
+    if(!std::strcmp(mode,"route")){
+        static Vector3 gates[64];
+        static int count=0;
+        if(!count&&std::getenv("SCHULE_ROUTE")){
+            std::ifstream path(std::getenv("SCHULE_ROUTE"));
+            while(count<64&&path>>gates[count].x>>gates[count].z){gates[count].y=0;++count;}
+        }
+        if(!count||t<3)return v;
+        position.y=0;
+        auto target=gates[checkpoints%count]-position;
+        if(target.length()<5){
+            ++checkpoints;lastGate=t;
+            target=gates[checkpoints%count]-position;
+        }
+        auto side=direction.crossProduct(Vector3::UNIT_Y);
+        float angle=std::atan2(target.dotProduct(side),target.dotProduct(direction));
+        v.steer=clamp(angle*1.6f,-1,1);
+        float desired=std::abs(angle)>.15f||target.length()<15?10:21;
+        auto& traffic=nearby();
+        for(int i=0;i<traffic.count;i++){
+            auto& car=traffic.cars[i];
+            auto delta=car.center-position;
+            if(delta.dotProduct(direction)>0&&delta.length()<car.halfLength+4+speed*.4f&&
+               std::abs(delta.dotProduct(side))<car.halfWidth+1)desired=0;
+        }
+        v.gas=clamp((desired-speed)*.065f,0,.45f);
+        v.brake=clamp((speed-desired)*.08f,0,.65f);
+        if(desired==0){v.brake=.6f;v.clutch=1;}
+        else if(t>5)v.clutch=clamp(.65f-speed*.1f);
+        return v;
+    }
     if(!std::strcmp(mode,"circle")||!std::strcmp(mode,"skid")||!std::strcmp(mode,"stop50")){
         bool circle=!std::strcmp(mode,"circle"), skid=!std::strcmp(mode,"skid");
         if(circle){if(t>3)v.steer=1;return v;}
@@ -302,7 +340,7 @@ bool drive(ActorPtr a,float frame){
         gap=15-axis.dotProduct(p-origin)-.87f*std::abs(std::sin(angleRad));
         lateral=side.dotProduct(p-origin);
     }
-    if(!direct)keys.submit(replay?recording(time-startTime):keyboard(dt),now());
+    if(!direct)keys.submit(replay?recording(time-startTime,p,f):keyboard(dt),now());
     auto& s=source();
     if(replay&&time-startTime<.5)resume();
     bool focusChanged=!replay&&MacOS::ConsumeFocusChange();
@@ -493,7 +531,12 @@ bool drive(ActorPtr a,float frame){
             App::GetAppContext()->GetRenderWindow()->writeContentsToFile(std::string(std::getenv("HOME"))+"/hof.png");
         }
         fprintf(stderr,"TRACE,%.4f,%.4f,%.3f,%d,%.1f,%.3f,%.3f,%.2f,%.2f,%d,%d,%.3f,%.4f\n",time-startTime,gap,speed,e->getGear(),e->getRPM(),c.clutch,e->getClutch(),e->getTorque(),c.brake,e->isRunning(),a->getParkingBrake(),lateral,frame);
-        if(time-startTime>(!std::strcmp(std::getenv("SCHULE_TEST"),"gears")?7:!std::strcmp(std::getenv("SCHULE_TEST"),"endurance")?600:!std::strcmp(std::getenv("SCHULE_TEST"),"hold")?90:22))App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
+        if(auto seconds=std::getenv("SCHULE_SECONDS")){
+            fprintf(stderr,"BENCH,%.6f,%.9f,%.4f,%.4f,%.3f,%d,%u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
+                time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
+                eye.x,eye.y,eye.z,look.x,look.y,look.z);
+            if(time-startTime>std::atof(seconds))App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
+        }else if(time-startTime>(!std::strcmp(std::getenv("SCHULE_TEST"),"gears")?7:!std::strcmp(std::getenv("SCHULE_TEST"),"endurance")?600:!std::strcmp(std::getenv("SCHULE_TEST"),"hold")?90:22))App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
     }
     return true;
 }

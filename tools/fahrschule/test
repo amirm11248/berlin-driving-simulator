@@ -1,22 +1,9 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p ../.build
-clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/test.cpp -o ../.build/school-test
-../.build/school-test
-clang++ -Wall -Wextra -Werror -std=c++17 tools/fahrschule/motor_mock.cpp -o ../.build/motor-test
-../.build/motor-test
-clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/clutch.cpp -o ../.build/clutch-test
-../.build/clutch-test
-clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/assist.cpp -o ../.build/assist-test
-../.build/assist-test
-clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/junction.cpp -o ../.build/junction-test
-../.build/junction-test
-clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/feel.cpp -o ../.build/feel-test
-../.build/feel-test
-clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/rules.cpp -o ../.build/rules-test
-../.build/rules-test
-clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/feedback_transport.cpp -o ../.build/feedback-transport-test
-../.build/feedback-transport-test
-clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/roadtest.cpp -o ../.build/roadtest
-../.build/roadtest
+for name in test motor_mock clutch assist junction feel rules feedback_transport roadtest; do
+    binary="../.build/school-$name"
+    "${CXX:-c++}" -std=c++17 -pthread -Wall -Wextra -Werror -DSCHOOL_MOCK -Isource/main/training "tools/fahrschule/$name.cpp" -o "$binary"
+    "$binary"
+done

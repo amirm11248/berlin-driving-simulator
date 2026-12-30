@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Collect native game traces in the automation home. No HID access."""
+import argparse, json, os, platform, subprocess, sys, re, math
+from pathlib import Path
+here = Path(__file__).resolve().parent
+fixtures = json.loads((here/'fixtures-v1.json').read_text())
+out = here.parents[2]/'.build'/'bench'
+out.mkdir(parents=True,exist_ok=True)
+def path(label):
+    if not re.fullmatch('[a-zA-Z0-9_-]+',label):
+        raise ValueError('invalid label')
+    return out/(label+'.json')
+
+def stats(xs):
+    xs=sorted(xs)
+    return {f'p{p}':xs[math.ceil(len(xs)*p/100)-1] for p in (50,95,99)}
+
+def summarize(rows,cap,seconds,points):
+    if len(rows)<2 or rows[-1][0]<seconds-.25:
+        raise ValueError('incomplete run')
+    warm=min(5,seconds/4)
+    intervals=[(b[1]-a[1])*1000 for a,b in zip(rows,rows[1:])]
+    split=sum(r[0]<warm for r in rows[:-1])
+    ms=intervals[split:]
+    wall=sum(ms)/1000
+    distance=moving=0
+    thermal={}
+    for a,b in zip(rows,rows[1:]):
+        dt=b[1]-a[1]
+        if dt<=0 or not all(map(math.isfinite,b)): raise ValueError('invalid clock or data')
+        thermal[int(a[7])]=thermal.get(int(a[7]),0)+dt
+        distance+=math.hypot(b[2]-a[2],b[3]-a[3])
+        if abs(a[4])>1: moving+=dt
+    passed=int(rows[-1][5])
+    valid=distance>2 and (not points or (passed>=points and moving>wall*.5 and rows[-1][8]<30))
+    return dict(valid=valid,startup_ms=stats(intervals[:split]),frame_ms=stats(ms),
+        worst_ms=sorted(ms,reverse=True)[:10],fps=len(ms)/wall,missed=sum(t>1100/cap for t in ms),
+        over50_min=sum(t>50 for t in ms)*60/wall,over100_min=sum(t>100 for t in ms)*60/wall,
+        sim_rate=(rows[-1][0]-rows[split][0])/wall,thermal_s=thermal,metres=distance,
+        moving_s=moving,checkpoints=passed,contacts=int(rows[-1][6]),speed_kmh=stats([abs(r[4]) for r in rows]),
+        energy_j=None)
+
+p=argparse.ArgumentParser()
+p.add_argument('--compare',nargs=2)
+p.add_argument('--scenario',choices=fixtures,default='city-active')
+p.add_argument('--seed',type=int,default=421)
+p.add_argument('--minutes',type=float)
+p.add_argument('--cap',type=int,default=30,choices=[20,30,60])
+p.add_argument('--ffb',choices=['mock'],default='mock')
+p.add_argument('--label',default='run')
+p.add_argument('--self-test',action='store_true')
+p.add_argument('--grade',type=int,choices=[0,3,6,10,15],default=6)
+a=p.parse_args()
+if a.self_test:
+    rows=[[i/30,i/30,i/5,0,20,i//30,0,0,0] for i in range(301)]
+    assert summarize(rows,30,10,4)['valid'] and not summarize(rows,30,10,11)['valid']
+    print('PASS benchmark pacing and checkpoint rejection')
+    sys.exit()
+if a.compare:
+    x,y=[json.loads(path(l).read_text()) for l in a.compare]
+    if x['conditions']!=y['conditions'] or not all(r['valid'] for r in (x,y)):
+        sys.exit('invalid or unmatched runs')
+    print(json.dumps({k:[x[k],y[k]] for k in x if k!='conditions'},indent=2))
+    sys.exit()
+if sys.platform!='darwin':sys.exit('Native Mac required. Use --self-test for analysis checks.')
+file=path(a.label)
+f=fixtures[a.scenario]
+seconds=60*a.minutes if a.minutes else (600 if a.scenario=='city-active' else 22)
+if not 5<=seconds<=7200:sys.exit('invalid duration')
+route=f.get('route',[])
+env={k:v for k,v in os.environ.items() if not k.startswith('SCHULE_')}
+env.update(SCHULE_TEST=f['mode'],SCHULE_FPS=str(a.cap),SCHULE_SEED=str(a.seed),
+           SCHULE_SECONDS=str(seconds),SCHULE_GRADE=str(a.grade))
+for key in ['pad','fixture','rot','pos']:
+    if key in f:env['SCHULE_'+key.upper()]=f[key]
+if route:
+    target=file.with_suffix('.route')
+    target.write_text('\n'.join(f'{x} {z}' for x,z in route))
+    env['SCHULE_ROUTE']=str(target)
+if 'pad' in f:env['SCHULE_CLEAR']='1'
+log=file.with_suffix('.log')
+with log.open('w') as stream:
+    subprocess.run([here/'launch'],env=env,stdout=stream,stderr=stream,check=True,timeout=seconds*3+300)
+with log.open(errors='replace') as stream:
+    rows=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('BENCH,')]
+report=summarize(rows,a.cap,seconds,len(route))
+def capture(*cmd):
+    return subprocess.run(cmd,text=True,capture_output=True,cwd=here).stdout.strip()
+report.update(schema=1,commit=capture('git','rev-parse','HEAD'),conditions=dict(
+    scenario=a.scenario,fixture=f,seed=a.seed,cap=a.cap,seconds=seconds,grade=a.grade,
+    machine=platform.platform(),hardware=capture('sysctl','-n','hw.model','hw.memsize','machdep.cpu.brand_string'),
+    display=capture('system_profiler','SPDisplaysDataType'),power=capture('pmset','-g','custom'),
+    source=capture('pmset','-g','batt').splitlines()[0]))
+file.write_text(json.dumps(report,indent=2))
+print(file,report['frame_ms'])
+sys.exit(0 if report['valid'] else 'Rejected: insufficient route progress')

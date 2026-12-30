@@ -1,0 +1,7 @@
+# Implementation log
+Base work 0126045fbef884d342d2da03f3b48ec340f07ed2, clean. Only local branch available.
+Read entire 42,312 byte brief. Linux, no Apple SDK or physical wheel.
+Content 33aaec4ad230ddf9280342887b1ea4ea582fafc9 uninitialized. g920-mac 84674afa6722093995b45f1a6609f5133149561f checked out externally.
+Baseline tools/fahrschule/test failed at clang++ missing. Next run portable C++17 mock suite.
+Pending Mac release build with ROR_FAHRSCHULE, active A/B and soak, driver and motor checks.
+Portable baseline passed all nine programs with c++ -std=c++17 -DSCHOOL_MOCK. bench --self-test passed. Native route untested.

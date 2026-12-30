@@ -499,6 +499,7 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             cars[i]=Driver();
             cars[i].shortRoute=i==32||i==34;
             cars[i].distance=i<12?75+i*209:i<24?46+(i-12)*214:i<32?112+(i-24)*280:51+(i-32)*285;
+            if(auto seed=std::getenv("SCHULE_SEED"))cars[i].distance+=(std::strtoul(seed,nullptr,10)*2654435761u+i*97u)%31;
             cars[i].speed=0;
             cars[i].locate(i);
             // Test spawns and alternate starts can coincide with a bus.

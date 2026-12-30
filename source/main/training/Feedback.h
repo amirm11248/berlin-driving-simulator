@@ -3,7 +3,17 @@
 #include "Rack.h"
 #include <thread>
 extern "C" {
+#ifdef SCHOOL_MOCK
+struct g920;
+int g920_ff_idle(g920*);
+int g920_ff_constant(g920*,int,int,unsigned);
+int g920_ff_play(g920*,int);
+int g920_ff_stop(g920*,int);
+int g920_ff_destroy(g920*,int);
+const char* g920_error(g920*);
+#else
 #include "g920.h"
+#endif
 }
 namespace School {
 // The solver reports signed steering work per unit steering input and
@@ -84,6 +94,7 @@ struct Feedback {
         demand=0;
         feel={};
     }
+#ifndef SCHOOL_MOCK
     void open(IOHIDDeviceRef device){
         close();
         auto service=IOHIDDeviceGetService(device);
@@ -98,6 +109,7 @@ struct Feedback {
             g920_close(g);
         });
     }
+#endif
     void run(g920* g){
         Mode expected=Opening;
         const char* fault=nullptr;
