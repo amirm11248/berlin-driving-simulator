@@ -9,3 +9,6 @@ for name in test motor_mock clutch assist junction feel rules feedback_transport
 done
 python3 tools/fahrschule/reference.py
 tools/fahrschule/bench --self-test
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wextra -Werror -Itools/fahrschule/headless -Isource/main/training \
+    tools/fahrschule/district.cpp -o ../.build/district-test
+../.build/district-test ../.build/district-failures.csv
