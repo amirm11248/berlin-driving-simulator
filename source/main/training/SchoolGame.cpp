@@ -447,14 +447,23 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         if(t>=6&&t<6.45f){v.clutch=1;v.gas=0;if(t>6.1f)v.buttons=Up;}
         static bool stop=false;
         if(speed>=50)stop=true;
-        if(skid&&t>9){v.steer=clamp((t-9)*.055f);v.gas=speed<52?.72f:0;}
+        static float turnStart=-1;
+        if(skid&&stop){
+            if(turnStart<0)turnStart=t;
+            v.steer=clamp((t-turnStart)*.055f);
+            v.gas=speed<52?.72f:0;
+        }
         else if(!skid&&stop){v.clutch=1;v.gas=0;v.brake=1;}
         return v;
     }
     if(!std::strcmp(mode,"abs")||!std::strcmp(mode,"swerve")){
-        if(t>3.5&&t<7)v.gas=.8f;
-        if(t>=7){v.clutch=1;v.gas=0;v.brake=1;}
-        if(!std::strcmp(mode,"swerve")&&t>6.55&&t<6.95)v.steer=.64f;
+        static float approach=-1;
+        if(speed>=32&&approach<0)approach=t;
+        if(t>3.5)v.gas=.8f;
+        if(approach>=0){
+            if(t-approach>=.45f){v.clutch=1;v.gas=0;v.brake=1;}
+            if(!std::strcmp(mode,"swerve")&&t-approach<.4f)v.steer=.64f;
+        }
         return v;
     }
     static bool braking=false;

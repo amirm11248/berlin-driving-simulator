@@ -29,6 +29,7 @@ elif mode=="circle":
 elif mode=="stop50":
  assert 49.8<a[2]<51 and 11<a[1]-b[1]<13
 elif mode=="skid":
+ assert max(r[2] for r in rows)>=50, "Did not reach skid approach speed"
  p=values('PATH')
  peak=max(r[4] for r in p)
  print("Peak speed × yaw rate / g",peak)
