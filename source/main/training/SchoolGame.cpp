@@ -41,12 +41,12 @@ static Wheel wheel;
 // Construct trace storage before the worker so teardown joins USB first.
 [[maybe_unused]] static Trace& sessionTrace=tracer();
 static Feedback feedback;
-static bool motorArmed=false,emergencyLatched=false;
+static bool motorConsent=false,motorArmed=false,emergencyLatched=false;
 static double retryAfter=0,rampStart=0;
 static int killChord=1;
-static void emergencyStop(){emergencyLatched=true;motorArmed=false;feedback.stop();}
-static void lostWheel(){motorArmed=false;feedback.stop();}
-void shutdown(){motorArmed=false;feedback.close();}
+static void emergencyStop(){emergencyLatched=true;motorConsent=motorArmed=false;feedback.stop();}
+static void lostWheel(){motorConsent=motorArmed=false;feedback.stop();}
+void shutdown(){motorConsent=motorArmed=false;feedback.close();}
 static Stream keys;
 static Selector selector;
 static Manual manual;
@@ -74,7 +74,7 @@ static Budget budget;
 static int powerProfile=0;
 static bool autoPower=false,reviewing=false;
 static float seatDepth=0,mirrorYaw[3]={},mirrorPitch[3]={},monitorWidth=53,monitorDistance=65;
-static float streetLevel=1,reviewTime=0,roadVolume=.32f;
+static float streetLevel=1,reviewTime=0,roadVolume=.32f,engineVolume=1;
 static const char* instruction="";
 static int reviewView=1;
 static bool slowPlay=false;
@@ -115,7 +115,7 @@ static void saveSettings(){
        <<" "<<seatDepth<<" "<<monitorWidth<<" "<<monitorDistance<<" "<<streetLevel
        <<" "<<powerProfile<<" "<<autoPower<<" "<<killChord;
     for(int i=0;i<3;i++)out<<" "<<mirrorYaw[i]<<" "<<mirrorPitch[i];
-    out<<" "<<roadVolume<<" "<<trafficDensity()<<"\n";
+    out<<" "<<roadVolume<<" "<<trafficDensity()<<" "<<engineVolume<<"\n";
     out.close();
     if(out)std::rename((path+".tmp").c_str(),path.c_str());
 }
@@ -140,6 +140,7 @@ static void loadSettings(){
         if(in>>roadVolume)roadVolume=clamp(roadVolume);
         int density;
         if(in>>density&&density>=0&&density<=2)trafficDensity()=density;
+        if(in>>engineVolume)engineVolume=clamp(engineVolume);
         if(sideAngle==16&&sideField==23){sideAngle=Optics::sideYaw;sideField=Optics::sideFov;}
         resolution=std::max(0,std::min(3,resolution));cap=cap==60?60:30;
         range=std::max(220,std::min(800,range));feedback.detail=clamp(feedback.detail,0,.5);feedback.damping=clamp(feedback.damping,0,.6);
@@ -157,7 +158,7 @@ static double contactUntil=0;
 static bool severeContact=false;
 static Stream& source(){return direct?wheel.input:keys;}
 static void pause(){
-    hill={};feedback.stop();
+    hill={};motorConsent=motorArmed=false;feedback.stop();
     keys.flush();wheel.input.flush();selector={};manual={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
@@ -597,7 +598,7 @@ bool drive(ActorPtr a,float frame){
                     fprintf(stderr,"RELIEF,%.4f,%d,%.4f,%.4f,%.6f,%.4f\n",time-startTime,i,hub.x,hub.z,relief(hub.x,hub.z),i==ri?axle.rightRise:axle.leftRise);
                 }
             }
-            if(!replay&&!emergencyLatched&&!motorArmed&&wheel.device&&feedback.gain>0&&
+            if(!replay&&motorConsent&&!emergencyLatched&&!motorArmed&&wheel.device&&feedback.gain>0&&
                now()>=retryAfter&&std::abs(speed)<.5f&&std::abs(c.steer)<.08f){
                 feedback.open(wheel.device);motorArmed=true;rampStart=now();
             }
@@ -708,12 +709,17 @@ bool drive(ActorPtr a,float frame){
     Region audioRegion("audio");
     sounds.volume=cabin.volume*roadVolume;
     static int lastGear=0;
+    static bool lastPark=true;
+    sounds.play(10,!manualPause&&crank&&(!model.active||model.available())?.31f:0,.75f+clamp(e->getRPM()/1200));
+    sounds.play(11,!manualPause&&assist().abs>0&&c.brake>.1f?.24f:0,1);
+    if(!manualPause&&lastPark!=a->getParkingBrake())sounds.play(12,.32f,1);
+    lastPark=a->getParkingBrake();
     if(roadVolume>0&&!manualPause){
         auto& l=a->ar_wheels[0];auto& r=a->ar_wheels[1];
         float load=clamp(-(l.debug_force.y+r.debug_force.y)/3000);
         float heave=std::abs(l.wh_axis_node_0->Velocity.y+r.wh_axis_node_0->Velocity.y)*.5f;
         sounds.play(4,clamp(std::abs(speed)/25)*load*(.18f+.32f*clamp(heave)),.7f+clamp(std::abs(speed)/60));
-        if(e->getGear()!=lastGear)sounds.play(5,.25f,1);
+        if(e->getGear()!=lastGear&&model.box.phase==Transmission::Idle)sounds.play(5,.25f,1);
         if(manual.rasp>.03f)sounds.play(9,.36f*manual.rasp,.7f+.6f*manual.rasp);
         if(stallCue)sounds.play(6,.38f,1);
     }else sounds.play(4,0,1);
@@ -722,9 +728,10 @@ bool drive(ActorPtr a,float frame){
     sounds.volume=cabin.volume*streetLevel;
     float rev=clamp(e->getRPM()/1500.f,.25f,5.f);
     float engine=(!manualPause&&e->isRunning())?1.f:0.f;
-    sounds.volume=cabin.volume;
+    sounds.volume=cabin.volume*engineVolume;
+    if(model.active&&model.cut)engine*=.35f;
     sounds.play(7,engine*(1+manual.rough*.55f*std::sin(time*rev*157))*(.33f+.19f*c.gas),rev);
-    sounds.play(8,engine*(.035f+.50f*c.gas)*clamp(rev*.65f),rev);
+    sounds.play(8,engine*(.035f+(accord?.50f:.39f)*c.gas)*clamp(rev*.65f),rev);
     sounds.volume=cabin.volume*streetLevel;
     bool horn=!manualPause&&(!replay?App::GetInputEngine()->isKeyDown(OIS::KC_H):std::getenv("SCHULE_AUDIO")&&time-startTime>2&&time-startTime<3);
     sounds.play(2,horn?.68f:0,1);
@@ -1104,7 +1111,8 @@ static void setup(){
                 feedback.gain=clamp(percent,0,75)*.01f;
             if(emergencyLatched)ImGui::TextDisabled("Emergency stop active. Restart to reset.");
             else {
-                ImGui::TextDisabled("Stop and center to connect. F8 or both paddles to stop.");
+                ImGui::Checkbox("Arm feedback on resume",&motorConsent);
+                ImGui::TextDisabled("Stop and center first. F8 or both paddles to stop.");
                 ImGui::Text("G920 session   Damper %u   Rack %u   Errors %u",
                     feedback.damperPlays.load(),feedback.sent.load(),feedback.faults.load());
             }
@@ -1492,6 +1500,7 @@ void panel(){
         if(!automatic&&(!direct||!hPattern))ImGui::TextUnformatted("Stop, lift off gas and hold clutch. Left / Q: 1 to N to R. Right / E: R to N to 1.");
         ImGui::TextUnformatted("H   Horn     F8   Stop force feedback");
         if(std::getenv("SCHULE_CITY"))ImGui::Checkbox("Five-second traffic warnings",&rules().enabled);
+        ImGui::SliderFloat("Engine",&engineVolume,0,1);
         ImGui::SliderFloat("Rolling, shift and stall",&roadVolume,0,1);
         ImGui::SliderFloat("Street mix",&streetLevel,0,1);
         ImGui::SliderFloat("Cabin, horn and traffic volume",&cabin.volume,0,1,"%.2f");
@@ -1528,7 +1537,7 @@ void panel(){
             std::ofstream restore(settingsPath()+".tmp");
             restore<<backup.rdbuf();restore.close();
             if(restore&&std::rename((settingsPath()+".tmp").c_str(),settingsPath().c_str())==0){
-                powerProfile=0;autoPower=false;roadVolume=seatDepth=0;streetLevel=1;
+                powerProfile=0;autoPower=false;roadVolume=.32f;seatDepth=0;engineVolume=1;streetLevel=1;
                 for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
                 loadSettings();
             }
@@ -1536,7 +1545,7 @@ void panel(){
         if(ImGui::Button("Restore driving defaults")){
             shutdown();
             for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
-            powerProfile=0;autoPower=false;streetLevel=1;roadVolume=.32f;seatDepth=0;feedback.physical=true;
+            powerProfile=0;autoPower=false;streetLevel=1;roadVolume=.32f;engineVolume=1;seatDepth=0;feedback.physical=true;
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
             feedback.gain=Feedback::defaultGain;feedback.enabled=true;
             feedback.detail=.26f;feedback.damping=.21f;sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;

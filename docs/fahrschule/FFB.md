@@ -1,6 +1,6 @@
 # G920 input and force safety
 
-**Physical G920 and driver rating pending.** Set strength to zero for input-only checks. The driving profile automatically connects when stopped and centered with positive strength. There is no verified torque scale, expiry guarantee or safe high-strength preset. Calibration, keyboard, automation and timeline review require no motor. Use a securely mounted wheel, clear the rim and spokes, keep motor power accessible and keep bystanders away. Disconnect power immediately if output persists or accelerates unexpectedly.
+**Physical G920 and driver rating pending.** Set strength to zero for input-only checks. Select Arm feedback on resume in M each time after pausing. The driving profile connects only when stopped and centered with positive strength. There is no verified torque scale, expiry guarantee or safe high-strength preset. Calibration, keyboard, automation and timeline review require no motor. Use a securely mounted wheel, clear the rim and spokes, keep motor power accessible and keep bystanders away. Disconnect power immediately if output persists or accelerates unexpectedly.
 
 ## Supervised commissioning
 

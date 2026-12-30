@@ -5,20 +5,20 @@ namespace School {
 struct StreetAudio {
     float volume=.55f;
 #ifdef USE_OPENAL
-    ALuint voices[10]={},buffers[10]={};
+    ALuint voices[14]={},buffers[14]={};
     bool attempted=false;
     void close(){
         if(voices[0]&&alcGetCurrentContext()){
-            alDeleteSources(10,voices);alDeleteBuffers(10,buffers);
+            alDeleteSources(14,voices);alDeleteBuffers(14,buffers);
         }
         voices[0]=0;attempted=false;
     }
     void open(){
         if(attempted||!alcGetCurrentContext())return;
-        attempted=true;alGetError();alGenSources(10,voices);
+        attempted=true;alGetError();alGenSources(14,voices);
         if(alGetError()!=AL_NO_ERROR){voices[0]=0;return;}
-        alGenBuffers(10,buffers);
-        for(int i=0;i<10;i++){
+        alGenBuffers(14,buffers);
+        for(int i=0;i<14;i++){
             std::vector<short> wave(44100);
             unsigned seed=920;
             float lp=0,slow=0;
@@ -36,6 +36,10 @@ struct StreetAudio {
                 else if(i==5)v=(lp+.6f*tone(140))*std::exp(-t*45);
                 else if(i==6)v=(.75f*tone(49)+slow)*std::exp(-t*9);
                 else if(i==9)v=(.75f*n+.28f*tone(980))*(.2f+.8f*std::pow(tone(42),6))*std::exp(-t*14);
+                else if(i==10)v=(.32f*tone(184)+.19f*tone(368)+lp)*(.7f+.3f*tone(8));
+                else if(i==11)v=(lp+.28f*tone(80))*(.5f+.5f*tone(14));
+                else if(i==12)v=(n+.5f*tone(225))*std::exp(-t*26);
+                else if(i==13)v=(lp+slow)*std::sin(3.14159265f*std::min(1.f,t*1.6f));
                 else if(i==7){
                     // Two combustion pulses per revolution at a 1500 rpm reference.
                     float pulse=tone(50)+.52f*tone(100)+.23f*tone(150)+.12f*tone(200);
@@ -49,7 +53,7 @@ struct StreetAudio {
             }
             alBufferData(buffers[i],AL_FORMAT_MONO16,wave.data(),88200,22050);
             alSourcei(voices[i],AL_BUFFER,buffers[i]);
-            alSourcei(voices[i],AL_LOOPING,i<3||i==4||(i==7||i==8));
+            alSourcei(voices[i],AL_LOOPING,i<3||i==4||(i==7||i==8||i==10||i==11));
             alSourcei(voices[i],AL_SOURCE_RELATIVE,i>=2);
             alSourcef(voices[i],AL_REFERENCE_DISTANCE,5);
             alSourcef(voices[i],AL_ROLLOFF_FACTOR,i<2?1:0);
@@ -60,10 +64,10 @@ struct StreetAudio {
         open();if(!voices[0])return;
         ALuint v=voices[i];ALint state;
         alGetSourcei(v,AL_SOURCE_STATE,&state);
-        if(gain<=0){if(state==AL_PLAYING&&(i<3||i==4||(i==7||i==8)))alSourceStop(v);return;}
+        if(gain<=0||volume<=0){if(state==AL_PLAYING)alSourceStop(v);return;}
         alSource3f(v,AL_POSITION,x,y,z);alSourcef(v,AL_GAIN,gain*volume);
         alSourcef(v,AL_PITCH,pitch);
-        if(state!=AL_PLAYING||i==3||i==5||i==6)alSourcePlay(v);
+        if(state!=AL_PLAYING||i==3||i==5||i==6||i==9||i>=12)alSourcePlay(v);
     }
 #else
     void close(){}

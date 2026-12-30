@@ -36,13 +36,18 @@ int main(){
     assert(rest<2&&rolling<2&&stopped<2&&muted<2);
     assert(light>20&&hard>2*light&&click>20);
     School::StreetAudio street;
-    for(int i=0;i<7;i++){
+    for(int i=0;i<14;i++){
         street.play(i,.6f,1,0,0,i<2?6:0);
         double rms=render(0,0,false);
         printf("Street voice %d RMS %.1f\n",i,rms);
         assert(rms>50);
         street.play(i,0,1);
         render(0,0,false);
+        assert(render(0,0,false)<2);
+        street.volume=0;
+        street.play(i,.6f,1);
+        assert(render(0,0,false)<2);
+        street.volume=.55f;
     }
     street.close();
     cabin.close();
