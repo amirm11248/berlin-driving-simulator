@@ -16,3 +16,7 @@ clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" 
 ../.build/feel-test
 clang++ -Wall -Wextra -Werror -std=c++17 -Isource/main/training tools/fahrschule/rules.cpp -o ../.build/rules-test
 ../.build/rules-test
+clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/feedback_transport.cpp -o ../.build/feedback-transport-test
+../.build/feedback-transport-test
+clang++ -std=c++17 -Isource/main/training -I"${G920_MAC_ROOT:-../g920-mac}/lib" tools/fahrschule/roadtest.cpp -o ../.build/roadtest
+../.build/roadtest

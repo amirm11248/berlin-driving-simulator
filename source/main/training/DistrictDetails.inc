@@ -2,9 +2,9 @@
         auto r=direction.crossProduct(y);
         box(foot-x*.04f-z*.04f,.08f,height,.08f,glass);
         image(4,foot-direction*.09f+y*(height-width*.5f)-r*(width*.5f),r*width,y*width,
-              (tile%4)*.25f,(tile/4)*.125f,.25f,.125f,C(1,1,1));
+              (tile%4)*.25f,(tile/4)*.0625f,.25f,.0625f,C(1,1,1));
         image(4,foot-direction*.045f+y*(height-width*.5f)-r*(width*.5f),r*width,y*width,
-              (tile%4)*.25f,.5f+(tile/4)*.125f,.25f,.125f,C(1,1,1));
+              (tile%4)*.25f,.5f+(tile/4)*.0625f,.25f,.0625f,C(1,1,1));
     }
     void garage(){
         // Terrain supplies the floor. Retaining walls keep cars on the ramps.
@@ -27,6 +27,12 @@
                     box(a-z*(side*4)+y*2.25f,3,.07,.28,paint);
                 }
             }
+        }
+        // Stagger the short walls around the central spawn.
+        for(int s:{-1,1}){
+            float wall=1024+s*9.f;
+            box({wall,-3,s<0?632.f:639.f},.5f,2.25f,9,kerb,true);
+            for(int j=0;j<5;j++)box({wall-.02f,-2.8f+j*.39f,s<0?640.7f:638.97f},.54f,.18f,.35f,C(1,.66,.05));
         }
         box({1001,-.65f,621},46,.65,38,glass,true);
         face({1001,-.65f,621},x*46,z*38,C(.28,.29,.29));

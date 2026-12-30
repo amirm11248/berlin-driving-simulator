@@ -49,11 +49,11 @@ if path.stem in ('left','right'):
     assert sign*last['lateral_m']>.5,last
     # Positive game steering turns right. Positive HID force pushes left.
     samples=[list(map(float,line.split(',')[1:])) for line in path.read_text(errors='replace').splitlines() if line.startswith('RACK,')]
-    assert samples and all(len(r)==10 and all(map(math.isfinite,r)) and abs(r[8])<=1638 for r in samples)
+    assert samples and all(len(r)==10 and all(map(math.isfinite,r)) and abs(r[8])<=int(32767*.50) for r in samples)
     held=[r for r in samples if 5.4<r[0]<6.4]
     rack=statistics.median(r[3] for r in held)
     output=statistics.median(r[8] for r in held)
-    assert sign*rack<0 and sign*output>0,(rack,output)
+    assert sign*rack<0 and sign*output>32767*.10,(rack,output)
     assert any(abs(r[9])>.001 for r in held)
     assert all(r[8]==0 for r in samples if r[0]>20)
     print("PASS feedback preview, median rack and HID level",rack,output)

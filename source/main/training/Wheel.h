@@ -42,6 +42,7 @@ struct Wheel {
             IOHIDValueRef value=nullptr;
             if(IOHIDDeviceGetValue(device,e,&value)!=kIOReturnSuccess||!value)continue;
             int x=int(IOHIDValueGetIntegerValue(value));
+            if(page==9 && x && u>=12 && u<=18)r.gates|=u==12?64:1<<(u-13);
             if(page==9 && u>=1 && u<=10){
                 mask|=1u<<(u+4);
                 if(x)r.buttons|=1<<(u-1);

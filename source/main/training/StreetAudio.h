@@ -1,0 +1,61 @@
+#pragma once
+#include "Cabin.h"
+namespace School {
+// Mono sources in world coordinates. RoR owns the OpenAL listener.
+struct StreetAudio {
+    float volume=.55f;
+#ifdef USE_OPENAL
+    ALuint voices[4]={},buffers[4]={};
+    bool attempted=false;
+    void close(){
+        if(voices[0]&&alcGetCurrentContext()){
+            alDeleteSources(4,voices);alDeleteBuffers(4,buffers);
+        }
+        voices[0]=0;attempted=false;
+    }
+    void open(){
+        if(attempted||!alcGetCurrentContext())return;
+        attempted=true;alGetError();alGenSources(4,voices);
+        if(alGetError()!=AL_NO_ERROR){voices[0]=0;return;}
+        alGenBuffers(4,buffers);
+        for(int i=0;i<4;i++){
+            std::vector<short> wave(44100);
+            unsigned seed=920;
+            float lp=0,slow=0;
+            for(int j=0;j<44100;j++){
+                seed=seed*1664525u+1013904223u;
+                float n=float(seed>>16)/32768-1;
+                lp+=.31f*(n-lp);slow+=.035f*(lp-slow);
+                float t=j/22050.f;
+                auto tone=[&](float hz){return std::sin(6.2831853f*hz*t);};
+                float v;
+                if(i==0)v=.37f*tone(65)+.19f*tone(130)+.08f*tone(195)+.55f*lp+slow;
+                else if(i==1)v=.2f*tone(94)+.12f*tone(376)+.06f*tone(752)+lp*(.55f+.4f*std::pow(tone(2),12))+slow;
+                else if(i==2)v=.42f*(tone(410)+tone(490))+.12f*(tone(820)+tone(980));
+                else v=(1.8f*lp+tone(69)) * std::exp(-t*11)+.4f*n*std::exp(-t*6)+slow*std::exp(-t*3);
+                wave[j]=short(22000*clamp(v,-1.45f,1.45f));
+            }
+            alBufferData(buffers[i],AL_FORMAT_MONO16,wave.data(),88200,22050);
+            alSourcei(voices[i],AL_BUFFER,buffers[i]);
+            alSourcei(voices[i],AL_LOOPING,i!=3);
+            alSourcei(voices[i],AL_SOURCE_RELATIVE,i>=2);
+            alSourcef(voices[i],AL_REFERENCE_DISTANCE,5);
+            alSourcef(voices[i],AL_ROLLOFF_FACTOR,i<2?1:0);
+        }
+    }
+    void play(int i,float gain,float pitch,float x=0,float y=0,float z=0){
+        open();if(!voices[0])return;
+        ALuint v=voices[i];ALint state;
+        alGetSourcei(v,AL_SOURCE_STATE,&state);
+        if(gain<=0){if(state==AL_PLAYING&&i!=3)alSourceStop(v);return;}
+        alSource3f(v,AL_POSITION,x,y,z);alSourcef(v,AL_GAIN,gain*volume);
+        alSourcef(v,AL_PITCH,pitch);
+        if(state!=AL_PLAYING||i==3)alSourcePlay(v);
+    }
+#else
+    void close(){}
+    void play(int,float,float,float=0,float=0,float=0){}
+#endif
+};
+inline StreetAudio& streetAudio(){static StreetAudio audio;return audio;}
+}

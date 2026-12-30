@@ -65,6 +65,7 @@
 #endif
 #include <Overlay/OgreOverlaySystem.h>
 #include <ctime>
+#include <thread>
 #include <iomanip>
 #include <string>
 #include <fstream>
@@ -126,6 +127,7 @@ int main(int argc, char *argv[])
         {
             if (std::getenv("SCHULE_SKY"))
                 App::gfx_sky_mode->setVal((int)GfxSkyMode::SANDSTORM);
+            App::gfx_fps_limit->setVal(30);
             App::diag_preset_veh_enter->setVal(true);
             App::sim_spawn_running->setVal(false);
             App::io_ffb_enabled->setVal(false);
@@ -2064,6 +2066,12 @@ int main(int argc, char *argv[])
                 OgreProfile("RoR FPS limiter");
                 const float min_frame_time = 1.0f / Ogre::Math::Clamp(App::gfx_fps_limit->getInt(), 5, 240);
                 float dt = std::chrono::duration<float>(std::chrono::high_resolution_clock::now() - start_time).count();
+#ifdef ROR_FAHRSCHULE
+                static const bool schoolPacing = std::getenv("FAHRSCHULE") != nullptr;
+                if (schoolPacing && dt < min_frame_time)
+                    std::this_thread::sleep_until(start_time + std::chrono::duration_cast<std::chrono::high_resolution_clock::duration>(std::chrono::duration<double>(min_frame_time)));
+                else
+#endif
                 while (dt < min_frame_time)
                 {
                     dt = std::chrono::duration<float>(std::chrono::high_resolution_clock::now() - start_time).count();

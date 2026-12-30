@@ -249,6 +249,11 @@ std::string GetBundleResourcesDir()
     }
 }
 
+int ThermalState()
+{
+    return static_cast<int>([[NSProcessInfo processInfo] thermalState]);
+}
+
 void ShowAlert(const std::string& title, const std::string& text, bool is_info)
 {
     if (![NSThread isMainThread])

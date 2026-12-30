@@ -1,6 +1,6 @@
 # Berlin Free Drive
 
-Open any launcher to start in the same free-roam city. You can drive from every start to every other location. The map points north. Blue P markers show lots and the underground garage on the east side. The four gold rings are roundabouts. The tram tracks run east to west on the second road from the south. The older German launcher names still work.
+Open **Berlin Free Drive.command** in the repository folder. City launchers start in the same free-roam district. FallRun and Castlegreen open separate maps. You can drive from every start to every other location. The map points north. Blue P markers show lots and the underground garage on the east side. The four gold rings are roundabouts. The tram tracks run east to west on the second road from the south. The older German launcher names still work.
 
 | Start | Practice |
 | --- | --- |
@@ -29,23 +29,51 @@ Open any launcher to start in the same free-roam city. You can drive from every 
 | Rear parking camera | Hold B | D-pad down |
 | Shoulder checks | Hold A or D in the cockpit | D-pad left or right |
 | Cockpit and chase view | V | View |
+| Horn | H | H on keyboard |
+| Stop force feedback | F8 | F8 on keyboard |
 | Settings | M | Menu |
 
 The three input bars show clutch, brake and accelerator. Start in neutral with the brake applied. For first gear hold the clutch, tap E and release P. Add throttle and ease off the clutch. If stalled, select neutral and restart. In gear the starter requires the clutch fully depressed and the brake applied.
 
-The settings menu saves driving preferences on resume in the separate Fahrschule Berlin profile under Library/Application Support. Choose a mirror refresh rate, seat height, field of view, keyboard steering rate, brake and indicator volume, map and warnings. Reduce mirror refresh or turn mirrors off if frame times rise. Full range maps the G920 input span to 450 degrees each way on the cockpit wheel. The steering linkage is still the community car's model. Select short travel during calibration for a smaller comfortable range.
+**Automatic.** Select Automatic transmission in M. Start the engine in neutral. Hold the brake at rest, tap E or the right paddle for Drive and release the parking brake. Use X for neutral, then hold the brake and Y for reverse. This mode operates the clutch and shifts the same gearbox automatically. Manual mode preserves clutch control and stalling.
 
-**Wheel safety.** Secure the wheel, release all controls and keep hands clear of the optional movement test. Do not force the wheel past resistance. Select Calibrate wheel, follow the pedal and steering steps and save. Calibration requests release of the centering spring and can clear other effects. It can remain off until a power cycle. Enable driving feedback only if the optional pulse briefly moves left and then stops. F8 stops feedback. Actual torque and direction require verification with your own hardware.
+**H-pattern.** In manual mode, enable the shifter only with a Driving Force lever attached to the G920. Press the clutch pedal before changing gates. Reverse requires the brake at rest. The decoder recognises six forward positions and reverse, but the car can select only its own ratios. Disable the option to restore the paddles.
+
+**Power.** The default window is 1280 × 800 with 2× antialiasing. Graphics and power in M offers a 30 or 60 FPS cap, city draw distance and mirror refresh. Window size changes after resuming and relaunching. At elevated macOS thermal pressure the cap drops to 30 FPS, then 24 FPS with 10 FPS mirrors. Critical pressure pauses driving. Mirror views stop updating while paused. macOS reports a thermal state, not a component temperature.
+
+**Practice.** Open M while stopped. Choose an exercise, select Start / retry exercise and resume. Stop for 1.4 seconds to see a result. Choose Free drive and Clear exercise to dismiss it. The exercises use view buttons as a proxy for checking surroundings.
+
+| Exercise | What counts |
+| --- | --- |
+| Reverse right | Back around a right corner, check your view, keep the peak at or below 9 km/h and finish within 1 m of the kerb. |
+| Parallel | Reverse, finish within 6 degrees of the kerb and leave at most 52 cm. |
+| Forward bay | Enter forward and finish with the entire estimated footprint inside the lines. The far row of each surface lot is angled. |
+| Turn around | Check the view and signal. Avoid junctions, the tram corridor, the one-way segment and divided lanes. |
+| Emergency stop | Reach 30 km/h on a clear straight. Wait for the cue, then brake fully. The score uses time to first pedal movement and maximum braking. |
+
+Contact during a scored attempt counts against it. Kerb clearance assumes the local street grid. The scorer cannot verify every driveway or see a real head movement. Its timing thresholds are practice targets.
+
+The settings menu saves driving preferences on resume in the separate Fahrschule Berlin profile under Library/Application Support. Choose seat height, field of view, keyboard steering rate, brake and indicator volume, map and warnings. Turn mirrors off if frame times rise. Full range maps the G920 input span to 450 degrees each way on the cockpit wheel. The steering linkage is still the community car's model. Select short travel during calibration for a smaller comfortable range.
+
+**G920 setup.** Secure the wheel and close other wheel software first. A saved calibration selects the G920 automatically. Otherwise open M, choose Calibrate wheel and follow the steering and pedal prompts. Stop turning if you feel resistance. Center the wheel and release the pedals before resuming. Connecting clears existing effects and can leave the centering spring off until a power cycle.
+
+**Force feedback** defaults to 50%. Adjust strength in M. Press F8 to disable motor output and use the checkbox in settings to turn it back on. With the car parked, turning the wheel should feel heavier while it moves. The wheel can stay still off center. While driving, steering effort follows the simulated steering linkage and front tire contact.
 
 ## What the simulator checks
 
-A top banner stays visible for five seconds of driving time. Additional detections are suppressed while it is visible. The checks cover selected speed limits, red and red-plus-amber crossings, stop lines, close cyclist passes, pedestrian conflicts, buses displaying hazards, tram conflicts, priority conflicts, turns, roundabout exits, a one-way segment and a no-stopping street.
+A top banner stays visible for five seconds of driving time. Up to twelve other distinct warnings wait their turn. The checks cover selected speed limits, red and red-plus-amber crossings, stop lines, close cyclist passes, pedestrian conflicts, buses displaying hazards, tram conflicts, priority conflicts, turns, roundabout exits, a one-way segment and a no-stopping street.
 
-Practice with an instructor. These checks are approximate. There is no exam scoring, gaze tracking or certification. The simulator cannot determine every legal exception or judge whether every maneuver is safe. For instance, the bus check uses 7 km/h as a simulation threshold for walking speed. Signals are sampled around junctions, parking is ungraded and paths are scripted. Trams shuttle on parallel tracks. AI cannot plan arbitrary turns or resolve every blockage. Only the player's car has full soft-body physics.
+Practice with an instructor. These checks are approximate. There is no exam scoring, gaze tracking or certification. The simulator cannot determine every legal exception or judge whether every maneuver is safe. For instance, the bus check uses 7 km/h as a simulation threshold for walking speed. Signals are sampled around junctions, parking uses a rectangular approximation of the car and traffic follows a limited set of routes. Trams shuttle on parallel tracks. AI cannot plan arbitrary turns or resolve every blockage. Only the player's car has full soft-body physics.
 
 Roads use 3.0, 3.25 and 3.5 metre travel lanes, with additional space for medians and roadside parking. The tighter marked bays are 5.15 m apart. The actual space between vehicles varies. The road widths reflect a range of Berlin designs, including [Pankow's street planning example](https://www.berlin.de/ba-pankow/politik-und-verwaltung/bezirksamt/beschluesse-des-bezirksamts/2021/13-04-2021-sicherer-radverkehr-als-planungsziel-fuer-den-umbau-der-friedrich-engels-strasse.pdf#page=3). Streets and sign placements are fictional.
 
 Relevant German road rules include [speed](https://www.gesetze-im-internet.de/stvo_2013/__3.html), [passing and cyclist clearance](https://www.gesetze-im-internet.de/stvo_2013/__5.html), [priority and roundabouts](https://www.gesetze-im-internet.de/stvo_2013/__8.html), [turns and reversing](https://www.gesetze-im-internet.de/stvo_2013/__9.html), [public transport](https://www.gesetze-im-internet.de/stvo_2013/__20.html), [pedestrian crossings](https://www.gesetze-im-internet.de/stvo_2013/__26.html) and [signals](https://www.gesetze-im-internet.de/stvo_2013/__37.html).
+
+## Places to try
+
+The free-drive start faces west. A shallow pothole lies in that lane before the first light. The green arrow plates at that junction apply to eastbound and westbound approaches. Come to a full stop before the line and yield before turning right on red. A rolling stop or continuing straight triggers a warning.
+
+The cobbled stretch on the third east-west street from the north has a 7 km/h practice limit between the walking-zone signs. On the north edge, traffic moves around a delivery van near Parallel Parking. The garage has staggered walls either side of the starting point. The time-limited 30 section uses the Mac’s local weekday and hour. Bicycle street, local access and environmental signs are scenery without full enforcement.
 
 ## Development
 
@@ -55,10 +83,29 @@ The sign atlas is included. To regenerate it, run tools/fahrschule/signs.py with
 
 ## Local test coverage
 
-Run `tools/fahrschule/check-audio` after building to render the two synthesized cabin effects into an OpenAL Soft loopback device. It checks that harder braking increases the output, that a stationary car has no brake effect, that the indicator produces a click and that muting suppresses both effects. This does not test the speakers, headphones or system volume.
+Run `tools/fahrschule/check-audio` after building to render the cabin and street effects into an OpenAL Soft loopback device. It also samples the horn, impact, car and tram voices. It checks that harder braking increases the output, that a stationary car has no brake effect, that the indicator produces a click and that muting suppresses both effects. This does not test the speakers, headphones or system volume.
 
 Run `tools/fahrschule/check-starts` separately to open the other six launchers with a stationary sequence of manual shifts. The captures and logs are written outside the checkout alongside the city test results.
 
-On the development M1, the 5,400-step stationary traffic check recorded 19 green signal entries, no red or red-plus-amber entries, 327 completed pedestrian crossings and no sampled pedestrian overlaps with the road vehicles. Counts include the same people crossing repeatedly. This test does not check tram collisions, every car-to-car encounter or player behavior.
+On the development M1, the 5,400-step stationary traffic check recorded 20 green signal entries, no red or red-plus-amber entries, 327 completed pedestrian crossings and no sampled pedestrian overlaps with the road vehicles. Counts include the same people crossing repeatedly. This test does not check tram collisions, every car-to-car encounter or player behavior.
 
-The straight emergency stop on the isolated pad reached 35.5 km/h and returned to rest with ABS activity. The swerve run registered ESC intervention. Both steering pulses displaced the car in the expected direction. Stall recovery and neutral, reverse and forward gear selection passed. Keyboard and wheel inputs in these scenarios were scripted. The physical wheel was only read at rest. The Accord pack still logs a fallback for its global material and old mesh versions. The game uses dedicated meshes and textures for the dashboard and body.
+Run `tools/fahrschule/handling mistakes auto stop50 circle skid` for the clear test pad and `tools/fahrschule/check-road` for the three road features. Separate physical tests used short G920 pulses with a motion cutoff. Do not leave a free-spinning wheel where anyone can touch it.
+
+Full braking from about 50 km/h took 12.0 m after pedal application. The outer front tyre swept about 11.1 m in a full-lock circle. The steering sweep approached 0.83 g by speed times yaw rate and then saturated as steering increased. The reference [Civic EX test](https://www.caranddriver.com/reviews/a15101602/2016-honda-civic-20l-cvt-test-review/) reported 0.84 g on a skidpad. These are different manoeuvres and different cars. No real Accord data was recorded.
+
+The mirror test checks nominal horizontal road coverage against the near and far exterior targets in [UN Regulation 46, Class III](https://eur-lex.europa.eu/eli/reg/2014/46/oj/eng/pdf#page=24). It does not measure glass curvature, driver eye position or occlusion on a physical car. Use the shoulder views to check blind spots.
+
+## Local test notes
+
+- The G920 accepted short positive and negative commands and returned to idle. At the same gain, simulated front slip reduced motor demand from about 4,350 to 1,600. Movement fell from 50–82 encoder counts to 0–2. The test used the physical wheel with synthetic load and slip inputs.
+- The measured peak hub speeds over the rails, cobbles and pothole were 0.18, 0.09 and 0.19 m/s. Replaying brief samples produced different commands but no measurable movement of the resting wheel. Tactile feedback in the hands remains unverified.
+- Three dry stops took 12.00, 11.97 and 11.93 m. The car sustained no broken beams on the clear pad. A separate garage impact triggered the crash sound and stalled the car.
+- The synthetic gearbox sequence rejected clutchless selection, stalled in third with the brake on, blocked an in-gear restart with the clutch up and restarted after disengagement. Reverse required the brake. The automatic test reached third, braked to rest and kept running.
+- The traffic simulation sampled 20 green entries, no red entries and no vehicle overlaps with pedestrian centre points. This test ran with a stationary player. The exercises use synthetic positions for scoring tests, including a failed attempt after contact.
+- The audio mixer produced separate measurable outputs for horn, impact, brake, indicator, traffic and tram. The in-game sound engine also reported active engine playback. Actual speaker balance and realism were not rated.
+- Reopening the test profile restored 32% feedback strength, 0.41 texture, 0.16 damping, a 1024 × 640 window, 290 m visibility and 12 FPS mirrors. These were test settings only.
+- A ten-minute city run on the M1 with the 30 FPS cap, live traffic and 15 FPS mirrors recorded 299 nominal macOS thermal samples, 17,185 frames and no broken beams. Frame intervals after startup were 35.3 ms at the median and 35.4 ms at the 95th percentile, about 28 FPS. Three exceeded 50 ms. This run preceded the final brake-hold changes. The car drove briefly, then stayed on the brake for most of the test. It does not predict temperatures during hours of active driving.
+
+Run `tools/fahrschule/check-hold` for a 90-second city drive and stop with the clutch down and the service brake held. It compares bumper position over the last 70 seconds, checks the parking brake is off and fails if the displacement reaches 2 cm. For the longer test use `SCHULE_TEST=endurance SCHULE_POS="1086.35 2 1054" SCHULE_ROT=90 SCHULE_AUDIO=1 tools/fahrschule/launch` and capture stderr. Tests share a separate profile and should be run sequentially.
+
+In the same 20–90 s measurement window, peak bumper movement fell from 75.5 mm to 4 mm after the brake-hold correction. The final 90-second test returned 46 nominal thermal readings. The correction removes small shared horizontal and rotational velocities from grounded nodes when the brakes are applied and the engine is disengaged or off. This is a numerical approximation to static friction.

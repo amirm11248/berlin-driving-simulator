@@ -1,0 +1,21 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+log="${1:-../.build/hold.log}"
+if [[ $# -eq 0 ]]; then
+    SCHULE_TEST=hold SCHULE_POS="1086.35 2 1054" SCHULE_ROT=90 SCHULE_AUDIO=1 tools/fahrschule/launch >"$log" 2>&1
+fi
+python3 - "$log" <<'PY'
+import math, statistics, sys
+lines = open(sys.argv[1], errors='replace').readlines()
+rows = [[float(x) for x in l.split(',')[1:]] for l in lines if l.startswith('TRACE,')]
+assert rows[-1][0] >= 90 and max(r[2] for r in rows) > 5
+held = [r for r in rows if r[0] >= 20]
+assert all(r[8] >= .5 and r[6] < .1 and not r[10] for r in held)
+peak = max(math.hypot(r[1]-held[0][1], r[11]-held[0][11]) for r in held)
+print('Maximum movement during brake hold (m)', round(peak, 4))
+print('Median frame interval (ms)', round(statistics.median(r[-1] for r in held)*1000, 2))
+assert peak < .02
+assert not any(int(l.split(',')[2]) for l in lines if l.startswith('MECH,'))
+assert all('error=0' in l for l in lines if l.startswith('MIX '))
+PY

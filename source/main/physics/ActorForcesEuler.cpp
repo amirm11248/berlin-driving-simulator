@@ -21,6 +21,8 @@
 #include "Application.h"
 #ifdef ROR_FAHRSCHULE
 #include "training/Assist.h"
+#include "training/Rack.h"
+#include "training/Practice.h"
 #include "training/Traffic.h"
 #endif
 #include "AeroEngine.h"
@@ -85,6 +87,7 @@ void Actor::CalcForcesEulerCompute(bool doUpdate, int num_steps)
                 float longitudinal = car.halfLength - std::abs(u), lateral = car.halfWidth - std::abs(v);
                 float depth = std::min(longitudinal, lateral);
                 if (depth <= 0) continue;
+                ++School::contacts();
                 auto normal = longitudinal < lateral ? car.forward * (u>0?1.f:-1.f) : side * (v>0?1.f:-1.f);
                 float closing = (car.forward * car.speed - node.Velocity).dotProduct(normal);
                 node.Forces += normal * std::min(12000.f, std::max(0.f, 45000.f*depth + 480.f*closing));
@@ -117,6 +120,9 @@ void Actor::CalcForceFeedback(bool doUpdate)
             m_force_sensors.accu_body_forces += ar_nodes[ar_camera_node_pos[ar_current_cinecam]].Forces;
         }
 
+#ifdef ROR_FAHRSCHULE
+        auto beforeRack = m_force_sensors.accu_hydros_forces;
+#endif
         for (hydrobeam_t& hydrobeam: ar_hydros)
         {
             beam_t* beam = &ar_beams[hydrobeam.hb_beam_index];
@@ -125,6 +131,28 @@ void Actor::CalcForceFeedback(bool doUpdate)
                 m_force_sensors.accu_hydros_forces += hydrobeam.hb_speed * beam->refL * beam->stress;
             }
         }
+#ifdef ROR_FAHRSCHULE
+        static const bool schoolRack = std::getenv("FAHRSCHULE") != nullptr;
+        if (schoolRack && ar_num_wheels>=2 && !ar_hydros.empty())
+        {
+            static thread_local float sum=0, elapsed=0;
+            sum += (m_force_sensors.accu_hydros_forces-beforeRack)*PHYSICS_DT/ar_hydros.size();
+            elapsed += PHYSICS_DT;
+            if (elapsed>=.0049f)
+            {
+
+                float slide=0;
+                for(int i=0;i<2;++i){
+                    auto& w=ar_wheels[i];
+                    auto axle=(w.wh_axis_node_0->RelPosition-w.wh_axis_node_1->RelPosition).normalisedCopy();
+                    auto v=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
+                    slide+=std::abs(v.dotProduct(axle))*.5f;
+                }
+                School::rackSample(sum/elapsed,slide,true);
+                sum=elapsed=0;
+            }
+        }
+#endif
     }
 }
 
@@ -1667,6 +1695,48 @@ void Actor::CalcNodes()
     const float gravity = App::GetGameContext()->GetTerrain()->getGravity();
     m_water_contact = false;
 
+#ifdef ROR_FAHRSCHULE
+    // Suppress sub-centimetre-per-second creep from tyre contact jitter.
+    // Remove tiny rigid-body drift while keeping suspension and wheel motion.
+    static const bool school = std::getenv("FAHRSCHULE") != nullptr;
+    if (school && (ar_brake >= .2f || ar_parking_brake) && ar_filename == "accord.truck"
+        && ar_engine && (!ar_engine->getGear() || ar_engine->getClutch() < .1f || !ar_engine->isRunning())
+        && std::abs(ar_wheel_speed) < .05f)
+    {
+        Vector3 momentum = Vector3::ZERO, centre = Vector3::ZERO;
+        float mass = 0;
+        int contacts = 0;
+        for (NodeNum_t i = 0; i < ar_num_nodes; ++i)
+        {
+            const auto& node = ar_nodes[i];
+            contacts += node.nd_tyre_node && node.nd_has_ground_contact;
+            centre += node.RelPosition * node.mass;
+            momentum += node.Velocity * node.mass;
+            mass += node.mass;
+        }
+        momentum.y = 0;
+        if (contacts >= 3 && mass > 0 && momentum.squaredLength() < .0001f * mass * mass)
+        {
+            const auto creep = momentum / mass;
+            centre /= mass;
+            float angularMomentum = 0, inertia = 0;
+            for (NodeNum_t i = 0; i < ar_num_nodes; ++i)
+            {
+                const auto& node = ar_nodes[i];
+                const auto r = node.RelPosition - centre;
+                angularMomentum += node.mass * (r.z * node.Velocity.x - r.x * node.Velocity.z);
+                inertia += node.mass * (r.x * r.x + r.z * r.z);
+            }
+            const float yaw = std::abs(angularMomentum) < .005f * inertia ? angularMomentum / inertia : 0;
+            for (NodeNum_t i = 0; i < ar_num_nodes; ++i)
+            {
+                const auto r = ar_nodes[i].RelPosition - centre;
+                ar_nodes[i].Velocity -= creep + Vector3(yaw * r.z, 0, -yaw * r.x);
+            }
+        }
+    }
+#endif
+
     for (NodeNum_t i = 0; i < ar_num_nodes; i++)
     {
         // COLLISION
@@ -1674,7 +1744,11 @@ void Actor::CalcNodes()
         {
             Vector3 oripos = ar_nodes[i].AbsPosition;
             bool contacted = App::GetGameContext()->GetTerrain()->GetCollisions()->groundCollision(&ar_nodes[i], PHYSICS_DT);
-            contacted = contacted | App::GetGameContext()->GetTerrain()->GetCollisions()->nodeCollision(&ar_nodes[i], PHYSICS_DT);
+            bool objectHit = App::GetGameContext()->GetTerrain()->GetCollisions()->nodeCollision(&ar_nodes[i], PHYSICS_DT);
+#ifdef ROR_FAHRSCHULE
+            if(objectHit && ar_filename=="accord.truck") ++School::contacts();
+#endif
+            contacted = contacted || objectHit;
             ar_nodes[i].nd_has_ground_contact = contacted;
             if (ar_nodes[i].nd_has_ground_contact || ar_nodes[i].nd_has_mesh_contact)
             {

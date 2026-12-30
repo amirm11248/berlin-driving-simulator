@@ -8,13 +8,14 @@
 namespace School {
 inline float clamp(float x,float lo=0,float hi=1){return std::max(lo,std::min(hi,x));}
 struct Raw {
-    int x=32768, pedal[3]={255,255,255}, buttons=0, hat=15;
+    int x=32768, pedal[3]={255,255,255}, buttons=0, hat=15, gates=0;
 };
 inline bool decode(unsigned id,const uint8_t* bytes,int n,Raw& out){
     if (!bytes || id!=1 || (n!=9 && n!=10)) return false;
     if(n==10 && *bytes++!=1) return false;
     out.x=bytes[3]+256*bytes[4];
     out.buttons=((bytes[0]>>4)|(bytes[1]<<4))&1023;
+    out.gates=((bytes[2]&63)|((bytes[1]&128)>>1));
     out.hat=bytes[0]&15;
     for(int i=0;i<3;i++) out.pedal[i]=bytes[5+i];
     return true;

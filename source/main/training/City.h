@@ -1,6 +1,8 @@
 #pragma once
 #include "Scenery.h"
+#include <ctime>
 #include "Traffic.h"
+#include "StreetAudio.h"
 #include "Rules.h"
 #include "Junction.h"
 #include "Collisions.h"
@@ -158,6 +160,29 @@ struct District{
     #include "DistrictDetails.inc"
     void build(Ogre::SceneManager* scene){
         garage();
+        // Rough block paving and a shallow broken patch in the westbound lane.
+        for(int i=0;i<140;i++)for(int j=0;j<24;j++)
+            face({350+i*.3f,.011f,317+j*.25f},x*.291f,z*.241f,kerb*(.46f+.025f*((i*17+j*7)%7)));
+        for(int i=0;i<24;i++){
+            auto rim=[&](int n){return V(.72f*std::cos(n*.261799f),0,.44f*std::sin(n*.261799f));};
+            V p(733.5f,.014f,190.95f);
+            face(p+rim(i),rim(i+1)-rim(i),-rim(i)*.45f,dark);
+        }
+        // A delivery van and a taper of striped work barriers.
+        box({367,.27f,66.1f},5,2.18,1.9,paint);
+        solid({367,0,66.1f},{5,2.45f,1.9f});
+        for(float end:{367.75f,371.15f})
+            for(float edge:{66.07f,67.83f})box({end,0,edge},.61,.64,.20,dark);
+        for(float edge:{66.15f,67.72f})box({366.97f,.61f,edge},.05,.34,.19,C(.9,.19,.025));
+        box({366.98f,1.27f,66.32f},.03,.72,1.46,glass);
+        box({371,.95f,66.06f},1.06,1.05,1.98,glass);
+        for(int k=0;k<6;k++){
+            V p(606+k*3,0,318.9f-std::min(k,3)*.65f);
+            box(p,.31,.94,.4,paint,true);
+            for(int j=0;j<3;j++)box(p+V(-.01f,.14f+j*.3f,-.01f),.33,.12,.42,C(.95,.12,.02));
+        }
+        sign({695,0,197.44f},x,20,3.55,.59);
+        sign({713,0,186.56f},-x,20,3.55,.59);
         for(float side:{-1.f,1.f}){
             for(float rail:{-.72f,.72f})
                 face({70,.039f,1088+side*1.75f+rail},x*1140,z*.09f,glass);
@@ -190,7 +215,9 @@ struct District{
             }else{
                 for(int row=0;row<4;row++)for(int k=0;k<=26;k++){
                     auto b=a+x*(30+k*2.65f)+z*(30+row*18);
-                    face(b+y*.022f,x*.09f,z*5.3f,paint);
+                    bool angled=row==3;
+                    face(b+y*.022f,x*.09f,angled?z*5.3f+x*2.15f:z*5.3f,paint);
+                    if(angled)continue;
                     if(k<26&&(k+row)%3==0){
                         car(b+x*1.32f+z*2.65f,z,k+row);
                         solid(b+x*.42f+z*.55f,{1.8f,1.45f,4.2f});
@@ -220,7 +247,13 @@ struct District{
             for(float side:{-1.f,1.f}){
                 V f=u*side,r=f.crossProduct(y);
                 V start=a+u*(side>0?0:128);
-                sign(start+f*17+r*(lane+1),f,i==0||i==7||i==9?0:1);
+                int tile=i==0||i==7||i==9?16:1;
+                if(!turn&&i==2&&j==2)tile=22;
+                if(!turn&&i==6&&j==4)tile=23;
+                sign(start+f*17+r*(lane+1),f,tile);
+                if(tile==22||tile==23)sign(start+f*111+r*4,f,tile==22?27:19);
+                if(!turn&&i==3&&j<5)sign(start+f*42+r*4,f,17+j%2);
+                if(!turn&&i==5&&j<3)sign(start+f*33+r*4,f,j==0?21:j==1?24:25);
                 if(i==2||i==6)sign(a+u*(side>0?13:20)+r*(lane+2),f,9);
                 if(i==7&&turn){
                     sign(start+f*118+r*4,f,j%2?2:3);
@@ -248,7 +281,7 @@ struct District{
                     float depth=11-border;
                     box(curb,turn?depth:104,.13f,turn?104:depth,kerb,true);
                     for(int t=14;t<116;t+=4)
-                        face(a+u*t+v*(side*border)+y*.136f,u*.035f,v*(side*depth),kerb*.73f);
+                        face(a+u*t+v*(side*border)+y*.154f,u*.035f,v*(side*depth),kerb*.73f);
                 }
                 if((!turn&&(i==8||i==9))||(turn&&(i==7||i==8)&&j==4))continue;
                 float bay=i==0||i==7?5.15f:6.4f;
@@ -370,7 +403,8 @@ struct Walker{
 
 struct Driver{
     float distance=0,speed=0;
-    bool amberStop=false;
+    bool amberStop=false,shortRoute=false;
+    int trips=0;
     float dwell=0;
     int served=-1;
     bool bus(int id)const{return id==0||id==3||id==7;}
@@ -381,9 +415,17 @@ struct Driver{
         bool cross=id>=12&&id<24;
         float west=cross?330:202,east=cross?694:822,north=cross?74:202,south=cross?950:822;
         if(id>=24){west=74;east=950;north=458;south=694;}
-        if(id>=32){west=74;east=1206;north=74;south=1206;}
+        if(id>=32){west=shortRoute?202:74;east=1206;north=74;south=1206;}
         float rad=id%2?8.2f:11.8f,arc=rad*1.5707963f;
         float width=east-west,height=south-north,total=2*(width+height)+4*arc;
+        // Change the next turn only on the common straight. Both routes
+        // share the east tangent, so changing route cannot jump a vehicle.
+        if(id>=32&&id%2==0&&distance>=total){
+            distance-=total;
+            shortRoute=((++trips+id/2)%3)!=0;
+            width=east-(shortRoute?202.f:74.f);west=east-width;
+            total=2*(width+height)+4*arc;
+        }
         distance=std::fmod(distance,total);
         if(distance<0)distance+=total;
         float d=distance;
@@ -400,6 +442,13 @@ struct Driver{
             pos=a[(i+1)%4]+(u*std::sin(t)-v*std::cos(t))*rad;
         }
         if(id%2)f=-f;
+        if(id>=32&&i==0&&f.x>.9f){
+            // Pass the double-parked van, returning smoothly on the far side.
+            float t=clamp((23-std::abs(pos.x-369.5f))/16);
+            pos.z-=1.65f*t*t*(3-2*t);
+            f.z=(pos.x<369.5f?-1:1)*1.65f*6*t*(1-t)/16;
+            f.normalise();
+        }
         if(bike(id)&&d<span)pos+=f.crossProduct(V::UNIT_Y)*(.68f*clamp(std::min(d,span-d)/8));
         if(id>=24&&id<32&&(i==0||i==2))for(float cx:{448.f,704.f}){
             float delta=pos.x-cx;
@@ -421,7 +470,7 @@ struct Driver{
         }
     }
 };
-inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,V heading,V velocity,float dt,float measuredSpeed){
+inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,V heading,V velocity,float dt,float measuredSpeed,float drawDistance){
     constexpr int count=48;
     static Driver cars[count];
     static float clock=0;
@@ -447,13 +496,25 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             walkers.emplace_back(V(road,0,s),V::UNIT_X,n*2,false);
         }
         for(int i=0;i<count;i++){
+            cars[i]=Driver();
+            cars[i].shortRoute=i==32||i==34;
             cars[i].distance=i<12?75+i*209:i<24?46+(i-12)*214:i<32?112+(i-24)*280:51+(i-32)*285;
             cars[i].speed=0;
             cars[i].locate(i);
-            // Never initialise a queue inside the conflict area.
-            for(auto& sig:lights)if(cars[i].pos.distance(sig.p)<19){
-                cars[i].distance+=32;
-                cars[i].locate(i);
+            // Test spawns and alternate starts can coincide with a bus.
+            // Find a clear section before publishing any collision volumes.
+            for(int attempt=0;attempt<48;++attempt){
+                auto& car=cars[i];
+                bool occupied=car.pos.distance(player)<car.half(i)+5;
+                for(auto& sig:lights)occupied|=car.pos.distance(sig.p)<19;
+                for(int j=0;j<i;++j){
+                    auto d=car.pos-cars[j].pos;
+                    if(std::abs(d.dotProduct(car.f))<car.half(i)+cars[j].half(j)+1&&
+                       std::abs(d.dotProduct(car.f.crossProduct(V::UNIT_Y)))<2.6f)occupied=true;
+                }
+                if(!occupied)break;
+                car.distance+=32;
+                car.locate(i);
             }
         }
     }
@@ -475,6 +536,13 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
     for(int tick=0;tick<steps;tick++){
     bool draw=tick==steps-1;
     Nearby snapshot{};
+    float nearest[2]={75,110};
+    V soundAt[2]={V::ZERO,V::ZERO};
+    float soundSpeed[2]={};
+    auto listen=[&](int i,V p,float rate){
+        float distance=player.distance(p);
+        if(draw&&distance<nearest[i]){nearest[i]=distance;soundAt[i]=p;soundSpeed[i]=rate;}
+    };
     clock+=dt;
     if(draw)signals(batch,clock);
     auto& monitor=rules();
@@ -491,12 +559,36 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
     if(steps>1||clock<.6f)kmh=0;
     bool street=std::abs((junction-nose).dotProduct(axis.crossProduct(V::UNIT_Y)))<5.8f;
     if(dt>0&&clock>.6f){
-        monitor.advance(dt,kmh,street&&(road==0||road==7||road==9)?30:50);
+        static int minute=-1;
+        static bool schoolTime=false;
+        if(int(clock/60)!=minute){
+            minute=int(clock/60);
+            auto now=std::time(nullptr);
+            std::tm local={};localtime_r(&now,&local);
+            schoolTime=local.tm_wday>=1&&local.tm_wday<=5&&local.tm_hour>=7&&local.tm_hour<17;
+        }
+        bool timed=schoolTime&&street&&!vertical&&row==6&&nose.x>=593&&nose.x<=687;
+        bool slow=street&&!vertical&&row==2&&nose.x>=337&&nose.x<=431;
+        monitor.advance(dt,kmh,slow?7:(timed||(street&&(road==0||road==7||road==9)))?30:50);
         auto sig=signalAt(junction);
         auto phase=sig?light(clock+sig->offset,vertical):Phase::Green;
         int block=row-(axis.z>0);
         monitor.line(street?1000*col+10*row+(vertical?2:0)+(axis.x+axis.z>0):-1,gap-10,kmh,
-            street&&vertical&&col==7&&block>=0&&block%2,street&&(phase==Phase::Red||phase==Phase::Ready));
+            street&&vertical&&col==7&&block>=0&&block%2,street&&(phase==Phase::Red||phase==Phase::Ready),
+            !vertical&&col==5&&row==1&&phase==Phase::Red);
+        static V entry;
+        static bool tracking=false;
+        if(!monitor.arrowPending)tracking=false;
+        else{
+            if(!tracking){entry=axis;tracking=true;}
+            V delta=nose-V(704,0,192);
+            float right=delta.dotProduct(entry.crossProduct(V::UNIT_Y));
+            bool unsafe=false;
+            for(auto& w:walkers)if(w.active&&w.position().distance(nose)<4)unsafe=true;
+            for(auto& car:cars)if(car.pos.distance(nose)<4||(car.pos+car.f*car.speed*.8f).distance(nose)<3)unsafe=true;
+            if(unsafe||right>8||right<-4||delta.dotProduct(entry)>5||delta.length()>14)
+                monitor.turn(right>8,unsafe);
+        }
         if(!vertical&&row==7&&street&&nose.x>448&&nose.x<576&&velocity.x<-.6f)
             monitor.warn("No entry - one-way street");
         if(row==9&&!vertical&&street&&kmh<.2f&&std::abs(nose.z-1216)>3&&std::abs(gap)<88&&std::abs(gap)>16)
@@ -520,7 +612,20 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             if(next[id]==1152||next[id]==128)dir=-dir;
             next[id]+=int(dir)*128;wait[id]=5;rate[id]=0;
         }
-        if(draw)batch.transit(p,f,true,target<rate[id],false);
+        if(draw){
+            listen(1,p,rate[id]);
+            batch.transit(p,f,true,target<rate[id],false);
+            if(wait[id]>0){
+                for(int k=0;k<2;k++){
+                    float t=clamp((5-wait[id]-k*2)/2);
+                    if(k==1&&t==1)continue;
+                    V side=V::UNIT_Z*(id?-1.f:1.f);
+                    V foot=p+f*(k?4.8f:-4.8f)+side*(1.35f+3.1f*(k?1-t:t));
+                    Walker person(foot+side*5.3f,side,0,false);
+                    person.progress=t*3.1f;person.middle-=side*person.progress;person.draw(batch,k);
+                }
+            }
+        }
         if(dt>0&&vertical&&kmh>2&&std::abs(nose.z-p.z)<2.5f&&
            (nose.x-x)*dir>0&&(nose.x-x)*dir<7+rate[id]*1.3f&&rate[id]>1)
             monitor.warn("Tram crossing - keep the tracks clear");
@@ -538,7 +643,7 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         bool active=w.active;
         w.step(clock,dt,player,velocity,clear);
         if(active&&!w.active)crossings++;
-        if(draw)w.draw(batch,i);
+        if(draw&&w.position().squaredDistance(player)<drawDistance*drawDistance)w.draw(batch,i);
         if(dt>0&&w.active&&kmh>1&&nose.squaredDistance(w.position())<5)
             monitor.warn("Give pedestrians room to cross");
     }
@@ -569,6 +674,15 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             if(along>0&&std::abs(d.dotProduct(car.f.crossProduct(V::UNIT_Y)))<2.1f)
                 want=std::min(want,std::max(0.f,(along-half-length-1.84f)*.52f));
         };
+        // Wait for oncoming traffic before swinging out past the van.
+        if(i>=32&&car.f.x>.9f&&car.pos.z<68&&car.pos.x>310&&car.pos.x<347){
+            auto approaching=[&](V p,V v){
+                return p.x>345&&p.x<398+std::max(0.f,-v.x)*4&&p.z>60&&p.z<65&&v.x<.1f;
+            };
+            bool busy=approaching(player,velocity);
+            for(auto& other:previous)busy|=approaching(other.pos,other.f*other.speed);
+            if(busy)want=approach(want,346-car.pos.x);
+        }
         follow(player,2.1f);
         for(int j=0;j<count;j++)if(j!=i)follow(previous[j].pos,previous[j].half(j));
         auto right=car.f.crossProduct(V::UNIT_Y);
@@ -622,7 +736,8 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         car.distance+=(i%2?-1:1)*dt*car.speed;
 
         car.locate(i);
-        if(draw){
+        if(draw&&car.pos.squaredDistance(player)<drawDistance*drawDistance){
+            if(!bike)listen(0,car.pos,car.speed);
             if(bus)batch.transit(car.pos,car.f,false,braking,car.dwell>0&&std::fmod(clock,1.f)<.5f);
             else if(bike)batch.cyclist(car.pos,car.f,car.distance*2);
             else batch.car(car.pos,car.f,i,braking);
@@ -665,7 +780,14 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         if(car.pos.squaredDistance(player)<100 && snapshot.count<50)
             snapshot.cars[snapshot.count++]={car.pos,car.f,car.speed,half,bike?.35f:bus?1.22f:.9f};
     }
-    if(draw)nearby()=snapshot;
+    if(draw){
+        nearby()=snapshot;
+        for(int i=0;i<2;i++){
+            auto p=soundAt[i];
+            float gain=(dt>0&&!p.isZeroLength())?(.12f+.65f*clamp(soundSpeed[i]/10))*clamp(((i?110:75)-nearest[i])/15):0;
+            streetAudio().play(i,gain,.73f+soundSpeed[i]*.062f,p.x,p.y+1,p.z);
+        }
+    }
     }
     if(steps>1){
         fprintf(stderr,"TRAFFIC red=%d stopFrames=%d greens=%d crossings=%d yieldFrames=%d pedFrames=%d circleFrames=%d overlaps=%d\n",red,stops,starts,crossings,priority,pedStops,rounds,overlap);

@@ -50,6 +50,7 @@ fi
 if [[ ! -f "$cfg/RoR.cfg" ]];then
 printf 'sim_spawn_running = No\nio_ffb_enabled = No\ngfx_fps_limit = 60\n' >"$cfg/RoR.cfg"
 fi
+python3 tools/fahrschule/display.py "$cfg"
 args=()
 if [[ -n "$pos" ]];then args=(-pos "${SCHULE_POS:-$pos}" -rot "${SCHULE_ROT:-$rot}");fi
 exec "$app" ${args[@]+"${args[@]}"}  -map "$map" -truck "$car" -enter

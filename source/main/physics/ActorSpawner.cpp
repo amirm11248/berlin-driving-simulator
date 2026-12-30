@@ -6284,6 +6284,15 @@ void ActorSpawner::ProcessGlobals(RigDef::Globals & def)
     if (! def.material_name.empty())
     {
         Ogre::MaterialPtr mat = Ogre::MaterialManager::getSingleton().getByName(def.material_name); // Check if exists (compatibility)
+#ifdef ROR_FAHRSCHULE
+        // The legacy Accord references a retired cab skin. Its visible panels
+        // use managed flexmeshes, so give the underlying cab a neutral finish.
+        if (!mat && std::getenv("FAHRSCHULE") && m_actor->ar_filename=="accord.truck" && def.material_name=="tracks/semi")
+        {
+            m_cab_material_name = "BaseWhiteNoLighting";
+            return;
+        }
+#endif
         if (mat)
         {
             m_cab_material_name = def.material_name;

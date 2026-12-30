@@ -82,7 +82,7 @@ src=Path(__file__).resolve().parents[2]/'content/simple2-terrain'
 terrain=(src/'simple2_a.terrn2').read_text().replace('Simple Test Terrain Asphalt','Berlin Free Drive').replace('simple2','hofv1').replace('c8012a0a-cfbd-4005-8b10-aee9c97a1779','a15264b7-dc68-4f82-9976-83ddee8144aa')
 roads=[]
 import os
-for ramp in ([] if os.getenv('SCHULE_CITY') else district['ramps']):
+for ramp in ([] if os.getenv('SCHULE_CITY') or os.getenv('SCHULE_CLEAR') else district['ramps']):
     slope=ramp['grade']
     assert 0<slope<=.1
     roads.append('begin_procedural_roads')
@@ -94,6 +94,8 @@ with zipfile.ZipFile(dest/'Fahrschulhof.zip','w') as archive:
     archive.writestr('hofv1.tobj','\n'.join(roads)+'\nend\n')
     for name in ['simple2_a.otc','simple2_a-page-0-0.otc','simple2_groundmodel.cfg','simple2_landuse.cfg']:
         data=(src/name).read_text().replace('simple2','hofv1')
+        if name=='simple2_groundmodel.cfg':
+            data=data.replace('static friction coefficient = 1.2','static friction coefficient = 1.00').replace('sliding friction coefficient = 0.75','sliding friction coefficient = 0.69')
         if os.getenv('SCHULE_CITY') and name=='simple2_a.otc':
             data=data.replace('1024','1280').replace('Flat=1','Flat=0').replace('WorldSizeY=0','WorldSizeY=-3').replace('MaxPixelError=5','MaxPixelError=1')
             # 1.25 m samples, symmetric entrances with a 10% grade.

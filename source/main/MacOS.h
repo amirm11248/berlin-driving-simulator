@@ -55,6 +55,7 @@ bool ConsumeResizeEvent();
 
 /// True (once) after the window gained or lost keyboard focus.
 bool ConsumeFocusChange();
+int ThermalState();
 
 /// Path of `<App>.app/Contents/Resources`, or an empty string if not running from an .app bundle
 /// (e.g. when launched straight from a build directory).

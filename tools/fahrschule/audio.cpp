@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <vector>
 #include "School.h"
-#include "Cabin.h"
+#include "StreetAudio.h"
 int main(){
     auto device=alcLoopbackOpenDeviceSOFT(nullptr);
     assert(device);
@@ -35,6 +35,16 @@ int main(){
            rest,rolling,light,hard,stopped,click,muted);
     assert(rest<2&&rolling<2&&stopped<2&&muted<2);
     assert(light>20&&hard>2*light&&click>20);
+    School::StreetAudio street;
+    for(int i=0;i<4;i++){
+        street.play(i,.6f,1,0,0,i<2?6:0);
+        double rms=render(0,0,false);
+        printf("Street voice %d RMS %.1f\n",i,rms);
+        assert(rms>50);
+        street.play(i,0,1);
+        render(0,0,false);
+    }
+    street.close();
     cabin.close();
     alcMakeContextCurrent(nullptr);
     alcDestroyContext(context);
