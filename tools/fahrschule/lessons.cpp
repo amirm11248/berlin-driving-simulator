@@ -14,6 +14,14 @@ static void testParking(){
         for(int i=0;i<20;i++)p.update(.1,738,96.65,0,-1,0,1,0,0);
         assert(!p.running&&(!std::strncmp(p.result,"Pass",4))==reverse);
     }
+    assert(Practice::inBay(1007.75f,628.4f,0,-1));
+    assert(!Practice::inBay(1005.25f,628.4f,0,-1));
+    Practice wrong;
+    wrong.begin(Practice::Bay,738,91,0,1,1);
+    wrong.target=2;
+    for(int i=0;i<56;i++)wrong.update(.1,738,91+i*.1f,0,1,3.6,0,0,0);
+    for(int i=0;i<18;i++)wrong.update(.1,738,96.65,0,1,0,1,0,0);
+    assert(wrong.sweptOutside&&!std::strncmp(wrong.result,"Retry",5));
     assert(!Practice::inBay(738.8f,96.65f,0,-1));
 }
 static void crossing(unsigned seed,bool unsafe){

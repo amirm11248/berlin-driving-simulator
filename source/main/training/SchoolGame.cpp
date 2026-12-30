@@ -1191,10 +1191,16 @@ void panel(){
                 if(ImGui::Button("Verlauf löschen")){review.clear();reviewing=false;}
                 ImGui::TreePop();
             }
+            static int targetBay=-1;
+            if(exercise==Practice::Bay||exercise==Practice::BackBay){
+                ImGui::SliderInt("Target bay (-1 any)",&targetBay,-1,343);
+                ImGui::TextWrapped("Lots 0 / 104 / 208 plus row x 26 plus space, counting from zero. Garage 312 north, 328 south.");
+            }
             if(ImGui::Button(exercise?"Start / retry exercise":"Clear exercise")){
                 auto center=bumper(a)-forward*2.27f;
                 review.clear();reviewing=false;
                 practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
+                practice.target=targetBay;
             }
             ImGui::TextDisabled("Select at rest. Resume and stop for 1.4 s to score.");
         }
