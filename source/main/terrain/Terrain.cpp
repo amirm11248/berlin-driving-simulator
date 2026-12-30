@@ -548,11 +548,22 @@ Ogre::Vector3 RoR::Terrain::getMaxTerrainSize()
 float RoR::Terrain::getHeightAt(float x, float z)
 {
     static const bool berlin = std::getenv("SCHULE_CITY") != nullptr;
+#ifdef ROR_FAHRSCHULE
+    if(auto lane=School::strip())return m_geometry_manager->getHeightAt(x,z)+lane->height(x,z);
+#endif
     return m_geometry_manager->getHeightAt(x, z) + (berlin ? School::relief(x,z) : 0.f);
 }
 
 Ogre::Vector3 RoR::Terrain::GetNormalAt(float x, float y, float z)
 {
+#ifdef ROR_FAHRSCHULE
+    static const bool city=std::getenv("SCHULE_CITY")!=nullptr;
+    if(School::strip()||(city&&School::relief(x,z)!=0)){
+        constexpr float d=.025f;
+        return Ogre::Vector3(getHeightAt(x-d,z)-getHeightAt(x+d,z),2*d,
+                             getHeightAt(x,z-d)-getHeightAt(x,z+d)).normalisedCopy();
+    }
+#endif
     return m_geometry_manager->getNormalAt(x, y, z);
 }
 

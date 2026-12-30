@@ -558,6 +558,9 @@ bool drive(ActorPtr a,float frame){
         }
         fprintf(stderr,"TRACE,%.4f,%.4f,%.3f,%d,%.1f,%.3f,%.3f,%.2f,%.2f,%d,%d,%.3f,%.4f\n",time-startTime,gap,speed,e->getGear(),e->getRPM(),c.clutch,e->getClutch(),e->getTorque(),c.brake,e->isRunning(),a->getParkingBrake(),lateral,frame);
         if(auto seconds=std::getenv("SCHULE_SECONDS")){
+            fprintf(stderr,"SHAFT,%.5f,%d,%.4f,%.2f,%.2f,%.2f,%.2f,%.3f,%.4f,%.4f\n",
+                time-startTime,e->getGear(),e->getClutch(),e->getRPM(),e->getInputShaftRPM(),
+                e->trainingTorqueNm,e->trainingClutchJ,e->trainingSlipSeconds,c.gas,c.brake);
             fprintf(stderr,"BENCH,%.6f,%.9f,%.4f,%.4f,%.3f,%d,%u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
                 time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
                 eye.x,eye.y,eye.z,look.x,look.y,look.z);
@@ -605,6 +608,21 @@ static void yard(){
     }
     auto mesh=sm->createManualObject("LindeMarkings");
     mesh->begin("LindePaint",Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    if(auto lane=School::strip()){
+        auto vertex=[&](float x,float z){
+            mesh->position(x,.012f+lane->height(x,z),z);
+            bool wet=lane->friction(x,z)<1;
+            mesh->colour(wet?Ogre::ColourValue(.12,.22,.31):Ogre::ColourValue(.29,.29,.28));
+        };
+        for(int i=-200;i<2000;i++)for(int j=-15;j<15;j++){
+            float x=500-i*.1f,z=512+j*.2f;
+            vertex(x,z);vertex(x-.1f,z);vertex(x,z+.2f);
+            vertex(x,z+.2f);vertex(x-.1f,z);vertex(x-.1f,z+.2f);
+        }
+        mesh->end();
+        sm->getRootSceneNode()->createChildSceneNode()->attachObject(mesh);
+        return;
+    }
     auto side=axis.crossProduct(Vector3::UNIT_Y);
     auto strip=[&](float x,float z,float length,float width,Ogre::ColourValue color){
         for(int i:{0,1,2,2,3,0}){
@@ -833,7 +851,7 @@ void panel(){
         loadWheel();
         if(calibrated){pause();direct=true;feedback.close();}
     }
-    if(pad&&!(replay&&std::getenv("SCHULE_CLEAR")))yard();
+    if(pad&&(strip()||!(replay&&std::getenv("SCHULE_CLEAR"))))yard();
     auto scene=App::GetGfxScene()->GetSceneManager();
     panorama(scene,eye,std::getenv("SCHULE_SKY"));
     if(std::getenv("SCHULE_FALL"))stripes(scene,App::GetGameContext()->GetTerrain());

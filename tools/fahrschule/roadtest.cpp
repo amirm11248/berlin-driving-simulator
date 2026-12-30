@@ -8,6 +8,14 @@
 #include <cassert>
 using namespace School;
 int main(){
+    for(int grade:{0,3,6,10,15}){
+        TestStrip hill{grade,false};
+        assert(std::abs(hill.height(490,512)-hill.height(500,512)-grade*.1f)<.0001f);
+        assert(hill.height(490,507)==0);
+    }
+    TestStrip lane{0,true};
+    assert(lane.height(492,512.7f)>.008f&&lane.height(492,511.3f)==0);
+    assert(lane.friction(410,513)<lane.friction(410,511));
     // Check near and far exterior coverage in the horizontal plane.
     float half=Optics::horizontal(Optics::sideFov,240.f/128)*.5f;
     for(float distance:{4.f,20.f}){

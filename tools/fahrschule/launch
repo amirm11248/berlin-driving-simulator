@@ -23,6 +23,12 @@ if [[ -n "${SCHULE_PAD:-}" ]];then
  python3 tools/fahrschule/pack.py "$HOME/RigsOfRods/mods"
  unset SCHULE_FALL SCHULE_CITY
  pos=""; rot=""
+ if [[ -n "${SCHULE_FIXTURE:-}" ]];then
+    pos="500 2 512"; rot=180
+    if [[ "$SCHULE_FIXTURE" == grade ]];then
+        pos="500 $((2+${SCHULE_GRADE:-0}*15/100)) 512"
+    fi
+ fi
  map=berlin_training.terrn2
  if [[ "$SCHULE_PAD" == linde ]];then car=linde.truck;fi
 fi

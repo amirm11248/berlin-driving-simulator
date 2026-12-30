@@ -1242,6 +1242,9 @@ bool Collisions::isInside(Ogre::Vector3 pos, collision_box_t *cbox, float border
     return false;
 }
 
+#ifdef ROR_FAHRSCHULE
+#include "training/Surface.h"
+#endif
 bool Collisions::groundCollision(node_t *node, float dt)
 {
     Real v = App::GetGameContext()->GetTerrain()->getHeightAt(node->AbsPosition.x, node->AbsPosition.z);
@@ -1251,6 +1254,15 @@ bool Collisions::groundCollision(node_t *node, float dt)
         // when landuse fails or we don't have it, use the default value
         if (!ogm) ogm = defaultgroundgm;
         Ogre::Vector3 normal = App::GetGameContext()->GetTerrain()->GetNormalAt(node->AbsPosition.x, v, node->AbsPosition.z);
+#ifdef ROR_FAHRSCHULE
+        auto lane=School::strip();
+        float grip=lane?lane->friction(node->AbsPosition.x,node->AbsPosition.z):1.f;
+        if(grip<1){
+            auto wet=*ogm;
+            wet.ms*=grip;wet.mc*=grip;
+            node->Forces+=primitiveCollision(node,node->Velocity,node->mass,normal,dt,&wet,v-node->AbsPosition.y);
+        }else
+#endif
         node->Forces += primitiveCollision(node, node->Velocity, node->mass, normal, dt, ogm, v - node->AbsPosition.y);
         node->nd_last_collision_gm = ogm;
         return true;
