@@ -33,7 +33,13 @@ if args.mac:
     for mode in ('left','right','recovery'):run(mode,'smoke',mode)
     for mode in ('abs','swerve'):run(mode,'smoke',mode,SCHULE_PAD='accord')
     for mode in ('mistakes','auto','stop50','circle','skid'):run(mode,'handling',mode)
-    for pref in ('write','read'):run('settings-'+pref,'smoke','gears',SCHULE_PREF_TEST=pref)
+    for pref in ('write','read'):
+        if run('settings-'+pref,'smoke','gears',SCHULE_PREF_TEST=pref) and pref=='read':
+            log=(out.parent/'gears.log').read_text(errors='replace')
+            if 'PREF gain=0.32 detail=0.41 damping=0.16 resolution=0 cap=30 range=290 mirrors=12' not in log:
+                summary['checks']['settings-read']['exit']=1
+                print('FAILED settings round trip',flush=True)
+                report.write_text(json.dumps(summary,indent=2))
     def bench(label,scene,*opts):
         return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
     for scene in ('compact','reverse','tram','garage','roundabout','surface-lane'):bench(scene,scene)
