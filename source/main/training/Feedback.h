@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include "Rack.h"
+#include "Trace.h"
 #include <thread>
 extern "C" {
 #ifdef SCHOOL_MOCK
@@ -171,6 +172,9 @@ struct Feedback {
                         consumed=now();published=s.published;
                         float rate=fresh(now(),reportStamp)?velocity:0;
                         demand=replayWindow(feel,s,rate,config.gain,config.damping,config.detail,config.physical);
+                        if(tracing())tracer().push({"window",consumed.load(),{double(s.actor),double(s.generation),
+                            double(s.serial),double(s.tick),s.published,reportStamp.load(),double(inputSeq.load()),
+                            double(demand.load()),double(missed.load()),double(rackBus().drops.load())}});
                         ++samples;if(feel.clipped)++clips;if(feel.limited)++limits;
                     }
                 }
@@ -187,6 +191,7 @@ struct Feedback {
             }else{
                 // Explicit PLAY on every update restarts the hardware
                 // expiry. Even a hung process can only request 50 ms.
+                Region usb("usb");
                 int id=g920_ff_constant(g,slot,level,50);
                 if(id<=0){fault="Effect download failed";break;}
                 if(slot && id!=slot){release(g,id);fault="Unexpected effect slot";break;}
@@ -195,7 +200,10 @@ struct Feedback {
                 if(mode==Drive&&epoch==token&&fresh(now(),stamp)&&
                    (!activeGeneration||(activeGeneration==rackBus().generation&&fresh(now(),published)))){
                     if(g920_ff_play(g,slot))fault="Effect playback failed";
-                    else {++sent;played=now();}
+                    else {
+                        ++sent;played=now();
+                        if(tracing())tracer().push({"play",played.load(),{downloaded.load(),double(level),double(token)}});
+                    }
                 }
             }
             std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.,t+.005-now())));

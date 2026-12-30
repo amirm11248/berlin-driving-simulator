@@ -5,6 +5,10 @@ if [[ ! -d ../g920-mac ]]; then
  git clone https://github.com/erikg/g920-mac.git ../g920-mac
  git -C ../g920-mac checkout --detach 84674afa6722093995b45f1a6609f5133149561f
 fi
+if [[ "$(git -C ../g920-mac rev-parse HEAD)" != 84674afa6722093995b45f1a6609f5133149561f ]];then
+ echo "Unexpected g920-mac revision. Preserve local changes and use the pinned checkout." >&2
+ exit 1
+fi
 export CONAN_HOME="$HOME/.cache/fahrschule-conan"
 export PATH="$PWD/../.build/env/bin:$PATH"
 export CMAKE_POLICY_VERSION_MINIMUM=3.5

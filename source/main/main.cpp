@@ -34,6 +34,7 @@
 #ifdef ROR_FAHRSCHULE
 #include "training/SchoolGame.h"
 #include "training/Pacing.h"
+#include "training/Trace.h"
 #endif
 #include "GfxScene.h"
 #include "GUI_DirectionArrow.h"
@@ -348,6 +349,9 @@ int main(int argc, char *argv[])
         // Main rendering and event handling loop
         // --------------------------------------------------------------
 
+#ifdef ROR_FAHRSCHULE
+        if(School::tracing())School::tracer().start();
+#endif
         auto start_time = std::chrono::high_resolution_clock::now();
 
         while (App::app_state->getEnum<AppState>() != AppState::SHUTDOWN)
@@ -366,6 +370,9 @@ int main(int argc, char *argv[])
             // Halt physics (wait for async tasks to finish)
             if (App::app_state->getEnum<AppState>() == AppState::SIMULATION)
             {
+#ifdef ROR_FAHRSCHULE
+                School::Region waitForSolver("solver_wait");
+#endif
                 App::GetGameContext()->GetActorManager()->SyncWithSimThread();
             }
 
@@ -382,6 +389,9 @@ int main(int argc, char *argv[])
 
                 case MSG_APP_SHUTDOWN_REQUESTED:
                 {
+#ifdef ROR_FAHRSCHULE
+                    School::shutdown();
+#endif
                     try
                     {
                         if (App::app_state->getEnum<AppState>() == AppState::SIMULATION)
@@ -2317,7 +2327,12 @@ int main(int argc, char *argv[])
             }
             else
             {
-                App::GetAppContext()->GetOgreRoot()->renderOneFrame();
+                {
+#ifdef ROR_FAHRSCHULE
+                    School::Region present("render_present");
+#endif
+                    App::GetAppContext()->GetOgreRoot()->renderOneFrame();
+                }
                 if (!render_window->isActive() && render_window->isVisible())
                 {
                     render_window->update(); // update even when in background !

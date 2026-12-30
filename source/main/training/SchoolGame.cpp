@@ -35,10 +35,14 @@ using Ogre::Vector3;
 namespace School {
 static const bool replay=std::getenv("SCHULE_TEST")!=nullptr;
 static Wheel wheel;
+// Construct trace storage before the worker so teardown joins USB first.
+[[maybe_unused]] static Trace& sessionTrace=tracer();
 static Feedback feedback;
+static bool motorArmed=false;
 static int killChord=1;
 static bool diagnostics=false;
-static void emergencyStop(){feedback.stop();feedback.enabled=false;}
+static void emergencyStop(){motorArmed=false;feedback.stop();feedback.enabled=false;}
+void shutdown(){motorArmed=false;feedback.close();}
 static Stream keys;
 static Selector selector;
 static int routeCount=0;
@@ -49,7 +53,7 @@ static bool direct=false,active=false,manualPause=true,menuReleased=false,resume
 static int actor=-1,step=-1;
 static double previous=0,startTime=0,until=0;
 static float speed=0,gap=15,lateral=0,yaw=0;
-static Vector3 origin,axis,eye,look,forward;
+static Vector3 origin,axis,eye,look,forward,lastCameraBumper;
 static Mirror mirrors[3];
 static bool showMirrors=true,showMap=true;
 static Cabin cabin;
@@ -361,15 +365,21 @@ bool drive(ActorPtr a,float frame){
     auto e=a->ar_engine;
     if(a!=App::GetGameContext()->GetPlayerActor()){
         a->ar_brake=1;e->autoSetAcc(0);e->setManualClutch(1);e->SetStarterInput(false);
-        suspend();return true;
+        return true;
     }
     active=true;
-    if(!manualPause&&!replay)budget.update(frame,cap,thermal);
+    if(!manualPause&&!replay)budget.update(frame,powerProfile==3?60:powerProfile==0?cap:30,thermal);
     accord=a->ar_filename=="accord.truck";
-    if(actor!=a->getInstanceId())park(a);
+    if(actor!=a->getInstanceId()){
+        shutdown();park(a);
+    }
+    if(a->ar_state==ActorState::LOCAL_REPLAY){feedback.stop();return true;}
     double time=App::GetGameContext()->GetActorManager()->GetTotalTime();
     float dt=clamp(time-previous,0,.1);previous=time;
     auto f=heading(a),p=bumper(a);
+    static Vector3 lastBumper=Vector3::ZERO;
+    if(lastBumper.squaredDistance(p)>25&&time-startTime>.5)pause();
+    lastBumper=lastCameraBumper=p;
     auto right=f.crossProduct(Vector3::UNIT_Y);
     speed=3.6f*f.dotProduct(a->getVelocity());
     if(time-startTime<.5)speed=0;
@@ -381,9 +391,11 @@ bool drive(ActorPtr a,float frame){
         gap=15-axis.dotProduct(p-origin)-.87f*std::abs(std::sin(angleRad));
         lateral=side.dotProduct(p-origin);
     }
+    Region trainingTick("training");
     if(!direct)keys.submit(replay?recording(time-startTime,p,f):keyboard(dt),now());
     auto& s=source();
     if(replay&&time-startTime<.5)resume();
+    if(tracing())tracer().push({"input",now(),{s.reportTime,double(s.seq),double(s.generation)}});
     bool focusChanged=!replay&&MacOS::ConsumeFocusChange();
     bool loading=actor>=0&&time-startTime<.5&&!e->isRunning()&&a->getParkingBrake()&&!direct;
     if((!manualPause&&(!s.armed||s.overflow))||(!replay&&((frame>.25&&!loading)||focusChanged)))pause();
@@ -450,7 +462,7 @@ bool drive(ActorPtr a,float frame){
                     fprintf(stderr,"RELIEF,%.4f,%d,%.4f,%.4f,%.6f,%.4f\n",time-startTime,i,hub.x,hub.z,relief(hub.x,hub.z),i==ri?axle.rightRise:axle.leftRise);
                 }
             }
-            if(!replay&&feedback.enabled&&feedback.mode!=Feedback::Off)
+            if(!replay&&motorArmed&&feedback.enabled&&feedback.mode!=Feedback::Off)
                 feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq);
             else if(replay&&axle.valid()&&dt>0){
                 static SteeringFeel preview;
@@ -509,6 +521,8 @@ bool drive(ActorPtr a,float frame){
     e->SetStarterInput(crank);
     a->ar_brake=c.brake;
     auto& sounds=streetAudio();
+    {
+    Region audioRegion("audio");
     sounds.volume=cabin.volume*streetLevel;
     bool horn=!manualPause&&(!replay?App::GetInputEngine()->isKeyDown(OIS::KC_H):std::getenv("SCHULE_AUDIO")&&time-startTime>2&&time-startTime<3);
     sounds.play(2,horn?.68f:0,1);
@@ -520,6 +534,8 @@ bool drive(ActorPtr a,float frame){
     }
     oldContacts=hits;
     cabin.update(dt,manualPause||std::abs(speed)<.5f?0:c.brake,speed,!manualPause&&a->getBlinkType()!=BLINK_NONE,replay);
+    }
+    const unsigned hits=contacts();
     a->ar_hydro_dir_command=c.steer*.96f;
     a->ar_hydro_speed_coupling_active=false;
     float angle=c.hat==6?105:c.hat==2?-105:c.hat==4?180:c.hat==0?165:0;
@@ -647,14 +663,16 @@ void camera(){
             if(!m.target)continue;
             m.camera->setFarClipDistance(std::getenv("SCHULE_CITY")?float(range):235.f);
             m.camera->setFOVy(Ogre::Degree(sign?sideField:centerField));
-            auto anchor=bumper(App::GetGameContext()->GetPlayerActor())-forward*1.83f-side*.35f+Vector3::UNIT_Y*(.91f+seat);
+            auto anchor=lastCameraBumper-forward*(1.83f-seatDepth)-side*.35f+Vector3::UNIT_Y*(.91f+seat);
             m.camera->setNearClipDistance(sign?.10f:3.05f);
             m.camera->setPosition(anchor+side*(.35f+sign*.99f)+forward*(sign?.45f:0)-Vector3::UNIT_Y*(sign?.33f:0));
             auto rear=(-forward+side*std::tan((sign*sideAngle+mirrorYaw[i])*Optics::rad)).normalisedCopy();
             m.camera->setDirection((rear-Vector3::UNIT_Y*std::tan(((sign?Optics::sidePitch:Optics::centerPitch)+mirrorPitch[i])*Optics::rad)).normalisedCopy());
+            Region mirrorRegion(i==0?"mirror_center":i==1?"mirror_left":"mirror_right");
             m.target->update();
         }
     }
+    Region mainView("main_camera");
     node->setPosition(eye);
     node->lookAt(eye+look,Ogre::Node::TS_WORLD);
 }
@@ -802,7 +820,7 @@ static void setup(){
             ImGui::TextUnformatted("Logitech G920");
             ImGui::SameLine();
             if(ImGui::Button("Use keyboard")){pause();direct=false;feedback.close();}
-            if(ImGui::Checkbox("Force feedback",&feedback.enabled)&&!feedback.enabled)feedback.close();
+            if(ImGui::Checkbox("Force feedback",&feedback.enabled)&&!feedback.enabled)shutdown();
             ImGui::Combo("Wheel emergency stop",&killChord,"F8 only\0Both paddles\0Both indicators\0");
             s.killMask=killChord==1?(Up|Down):killChord==2?(Left|Right):0;
             ImGui::Checkbox("Wheel diagnostics",&diagnostics);
@@ -815,8 +833,11 @@ static void setup(){
                 ImGui::SliderFloat("Damping",&feedback.damping,0,.6);
                 ImGui::Checkbox("Experimental mechanical rack",&feedback.physical);
                 if(ImGui::Button("Quiet texture"))feedback.detail=0;
-                if(feedback.mode==Feedback::Off||feedback.mode==Feedback::Failed||feedback.mode==Feedback::Free){
-                    if(ImGui::Button("Arm motor for driving"))feedback.open(wheel.device);
+                if(motorArmed&&feedback.mode==Feedback::Free)ImGui::TextUnformatted("Motor armed. F8 disarms.");
+                if(feedback.mode==Feedback::Off||feedback.mode==Feedback::Failed||!motorArmed){
+                    if(ImGui::Button("Arm motor for driving")){
+                        feedback.open(wheel.device);motorArmed=true;
+                    }
                 }
             }
             if(wheel.calibration.limited)ImGui::Checkbox("Use full 900 degree range",&fullRange);
@@ -898,6 +919,7 @@ void panel(){
         thermalCheck=now()+2;
         if(!replay||!std::getenv("SCHULE_FPS"))graphics();
         if(thermal==3&&!replay&&!manualPause)pause();
+        if(replay)thermal=MacOS::ThermalState();
         if(replay)fprintf(stderr,"POWER thermal=%d fps=%d mirrors=%.1f\n",thermal,App::gfx_fps_limit->getInt(),mirrorRate);
     }
     if(!replay){
@@ -921,7 +943,10 @@ void panel(){
     if(std::getenv("SCHULE_FALL"))stripes(scene,App::GetGameContext()->GetTerrain());
     auto e=a->ar_engine;
     auto size=ImGui::GetIO().DisplaySize;
+    {
+    Region trafficRegion("traffic");
     if(std::getenv("SCHULE_CITY"))city(scene,App::GetGameContext()->GetTerrain(),bumper(a)-forward*2,forward,a->getVelocity(),manualPause?0:std::min(.1f,ImGui::GetIO().DeltaTime),speed,range+18.f);
+    }
     if(std::getenv("SCHULE_CITY")&&!manualPause&&!replay){
         // Compare approach and departure headings only at a street junction.
         static Vector3 incoming=Vector3::ZERO,center;
@@ -1035,7 +1060,7 @@ void panel(){
             if(ImGui::Button("Resume    [M / Menu]"))resume();
         }
         setup();
-        if(thermal>=2)ImGui::TextUnformatted("Mac thermal protection active. Reduced frame rate.");
+        if(thermal>=2)ImGui::TextUnformatted("Mac thermal pressure elevated. Check the current cap.");
         if(thermal==3)ImGui::TextUnformatted("Cooling down. Driving will pause until thermal pressure drops.");
         ImGui::Separator();
         ImGui::Checkbox("Automatic transmission",&automatic);

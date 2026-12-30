@@ -5,4 +5,5 @@ bool drive(RoR::ActorPtr car,float dt);
 void panel();
 void camera();
 void suspend();
+void shutdown();
 }

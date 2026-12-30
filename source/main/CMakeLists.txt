@@ -651,6 +651,7 @@ if(APPLE)
         # agree on their layout, including the precompiled header.
         target_compile_definitions(${BINNAME} PRIVATE ROR_FAHRSCHULE)
         target_compile_features(${BINNAME} PRIVATE cxx_std_17)
+        set_source_files_properties(training/SchoolGame.cpp physics/ActorForcesEuler.cpp gameplay/Engine.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
         set_property(SOURCE training/SchoolGame.cpp physics/ActorForcesEuler.cpp gameplay/Engine.cpp
             APPEND PROPERTY COMPILE_OPTIONS -fno-fast-math)
     endif()

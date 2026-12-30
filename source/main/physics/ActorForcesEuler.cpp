@@ -23,6 +23,7 @@
 #include "training/Assist.h"
 #include "training/Rack.h"
 #include "training/Vehicle.h"
+#include "training/Trace.h"
 #include "training/Practice.h"
 #include "training/Traffic.h"
 #endif
@@ -52,7 +53,15 @@ using namespace RoR;
 
 void Actor::CalcForcesEulerCompute(bool doUpdate, int num_steps)
 {
+#ifdef ROR_FAHRSCHULE
+    School::Region solverRegion("solver");
+    {
+        School::Region nodesRegion("nodes_collision");
+#endif
     this->CalcNodes(); // must be done directly after the inter truck collisions are handled
+#ifdef ROR_FAHRSCHULE
+    }
+#endif
     this->UpdateBoundingBoxes();
     this->CalcEventBoxes();
     this->CalcReplay();
@@ -73,7 +82,7 @@ void Actor::CalcForcesEulerCompute(bool doUpdate, int num_steps)
     // Kinematic traffic has no deformable chassis. Apply a compliant contact
     // force to player nodes inside its footprint, never teleport a vehicle.
     auto& traffic = School::nearby();
-    if (traffic.count && ar_filename == "accord.truck")
+    if (traffic.count && ar_filename == "accord.truck" && School::rackBus().owner==getInstanceId())
     {
         for (int j=0; j<traffic.count; ++j)
         {
