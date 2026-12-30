@@ -1,3 +1,4 @@
+#include "Manual.h"
 #include "SchoolGame.h"
 #include "Wheel.h"
 #include "Vehicle.h"
@@ -46,6 +47,7 @@ static void emergencyStop(){fullStrength=false;motorArmed=false;feedback.stop();
 void shutdown(){fullStrength=false;motorArmed=false;feedback.close();}
 static Stream keys;
 static Selector selector;
+static Manual manual;
 static int routeCount=0;
 static Vector3 route[32];
 static bool startup=true, chase=false, accord=false;
@@ -148,7 +150,7 @@ static const char* warning="";
 static Stream& source(){return direct?wheel.input:keys;}
 static void pause(){
     hill={};feedback.stop();
-    keys.flush();wheel.input.flush();selector={};manualPause=true;menuReleased=resumeHeld=false;
+    keys.flush();wheel.input.flush();selector={};manual={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
     shutdown();
@@ -402,10 +404,26 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
     if(braking){v.clutch=1;v.brake=.55;v.gas=0;}
     return v;
 }
+static void manualShift(ActorPtr a,int next,Controls c,double time,bool stick){
+    auto e=a->ar_engine;
+    if(next==e->getGear()||next< -1||next>e->getNumGears())return;
+    float target=next?speed*e->getGearRatio(next)*e->getDiffRatio()/(vehicle(a->ar_filename).radius*6.283185f*.06f):0;
+    if(auto reason=manual.blocked(next,c,speed,e->getRPM(),target,e->getShiftUpRPM(),stick)){
+        warning=reason;until=time+2;
+        return;
+    }
+    e->setManualClutch(c.clutch);
+    e->shiftTo(next);
+}
 static void shift(ActorPtr a,int request,Controls at,double time){
     auto e=a->ar_engine;
     int g=e->getGear();
     int next=(request&Down)?g-1:g+1;
+    if(!automatic){
+        if((request&(Up|Down))==(Up|Down)||(request==Down&&g<=0))return;
+        manualShift(a,request&Neutral?0:request&Reverse?-1:next,at,time,false);
+        return;
+    }
     float predicted=next>0&&next<=e->getNumGears()?std::abs(speed)*e->getGearRatio(next)*e->getDiffRatio()/(vehicle(a->ar_filename).radius*6.283185f*.06f):0;
     int target=selector.target(g,request,at.clutch,speed,e->getNumGears(),predicted,e->getShiftUpRPM());
     if(*selector.warning){warning=selector.warning;until=time+1.6;}
@@ -578,13 +596,15 @@ bool drive(ActorPtr a,float frame){
             c.clutch=gearbox.clutch(e->getGear(),speed,c.gas,c.brake,dt,e->getRPM());
         }else if(direct&&hPattern){
             int next=gate(wheel.input.raw.gates);
-            if(next!=gear&&next>=-1&&next<=e->getNumGears()&&c.clutch>=.75f){
-                if(next==0||(next==-1&&std::abs(speed)<.5f&&c.brake>=.2f)||
-                   (next>0&&speed>-.5f&&speed*e->getGearRatio(next)*e->getDiffRatio()/(spec.radius*6.283185f*.06f)<e->getShiftUpRPM())){
-                    e->setManualClutch(c.clutch);e->shiftTo(next);
-                }
-            }
-        }else if(selector.reverse(c,gear,speed,dt))shift(a,Reverse,c,time);
+            if(manual.changed(next))manualShift(a,next,c,time,true);
+        }else if(selector.reverse(c,gear,speed,dt)){
+            shift(a,Reverse,c,time);
+        }
+        if(!automatic&&e->isRunning()){
+            auto hint=manual.update(dt,c,e->getGear(),speed,e->getRPM(),std::max(1.f,e->getIdleRPM()),
+                e->getRPM()-e->getInputShaftRPM(),e->trainingClutch.torque);
+            if(hint&&time>=until){warning=hint;until=time+2;}
+        }else manual={};
     }
     e->setManualClutch(c.clutch);
     e->autoSetAcc(c.gas);
@@ -618,9 +638,17 @@ bool drive(ActorPtr a,float frame){
         float heave=std::abs(l.wh_axis_node_0->Velocity.y+r.wh_axis_node_0->Velocity.y)*.5f;
         sounds.play(4,clamp(std::abs(speed)/25)*load*(.18f+.32f*clamp(heave)),.7f+clamp(std::abs(speed)/60));
         if(e->getGear()!=lastGear)sounds.play(5,.25f,1);
+        if(manual.rasp>.03f)sounds.play(9,.36f*manual.rasp,.7f+.6f*manual.rasp);
         if(stallCue)sounds.play(6,.38f,1);
     }else sounds.play(4,0,1);
+    manual.rasp=0;
     lastGear=e->getGear();
+    sounds.volume=cabin.volume*streetLevel;
+    float rev=clamp(e->getRPM()/1500.f,.25f,5.f);
+    float engine=(!manualPause&&e->isRunning())?1.f:0.f;
+    sounds.volume=cabin.volume;
+    sounds.play(7,engine*(1+manual.rough*.55f*std::sin(time*rev*157))*(.33f+.19f*c.gas),rev);
+    sounds.play(8,engine*(.035f+.50f*c.gas)*clamp(rev*.65f),rev);
     sounds.volume=cabin.volume*streetLevel;
     bool horn=!manualPause&&(!replay?App::GetInputEngine()->isKeyDown(OIS::KC_H):std::getenv("SCHULE_AUDIO")&&time-startTime>2&&time-startTime<3);
     sounds.play(2,horn?.68f:0,1);
