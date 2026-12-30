@@ -44,7 +44,21 @@ static std::vector<std::array<float,3>> scriptAt(int fps){
     assert(inputs[10000][0]>.1f&&inputs[30000][2]>.5f);
     return inputs;
 }
-int main(){
+int main(int argc,char** argv){
+    if(argc>1){
+        FILE* file=std::fopen(argv[1],"w");assert(file);
+        SteeringFeel feel;
+        RackSample s;s.seconds=.005f;s.speed=8;s.left.normal=s.right.normal=1500;
+        for(int i=0;i<800;i++){
+            s.rack=i<300?65*std::sin(i*.020944f):0;
+            s.left.rise=(i>=380&&i<385)||(i>=650&&i<655)?.3f:0;
+            s.right.rise=(i>=520&&i<525)||(i>=650&&i<655)?.3f:0;
+            int request=replayWindow(feel,s,0,.05,.24,.22,false);
+            std::fprintf(file,"WINDOW,%d,0,8,%.6f,0,0,%.6f,%.6f,%.6f,%d,%d,%d\n",
+                        i*10,s.rack,feel.rackChannel,feel.roadChannel,feel.dampingChannel,request,feel.clipped,feel.limited);
+        }
+        std::fclose(file);
+    }
     assert(scriptAt(20)==scriptAt(30)&&scriptAt(60)==scriptAt(30));
     assert(idealMoment(100,1,.145f)==-idealMoment(100,1,-.145f));
     assert(std::abs(idealMoment(100,1,.145f)*7.853981634f-13.92f)<.001f);

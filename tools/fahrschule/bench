@@ -147,6 +147,7 @@ if not display:sys.exit('Missing display summary')
 report.update(broken=damage,max_mirror_intervals_s=display[3:6],lost_windows=display[6])
 report['valid'] &= not damage and min(display[3:6])>0
 if windows:
+    subprocess.run([sys.executable,here/'channels.py',log],check=True)
     report.update(clipped=sum(w[10] for w in windows)/len(windows),
                   slew_limited=sum(w[11] for w in windows)/len(windows),
                   absolute_channels={k:stats([abs(w[i]) for w in windows]) for k,i in

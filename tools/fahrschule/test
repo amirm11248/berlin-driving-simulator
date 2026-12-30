@@ -5,7 +5,12 @@ mkdir -p ../.build
 for name in test motor_mock clutch assist junction feel rules feedback_transport worker windows lessons roadtest; do
     binary="../.build/school-$name"
     "${CXX:-c++}" -std=c++17 -pthread -Wall -Wextra -Werror -DSCHOOL_MOCK -Isource/main/training "tools/fahrschule/$name.cpp" -o "$binary"
-    "$binary"
+    if [[ "$name" == windows ]];then
+        "$binary" ../.build/synthetic-windows.csv
+        python3 tools/fahrschule/channels.py ../.build/synthetic-windows.csv
+    else
+        "$binary"
+    fi
 done
 python3 tools/fahrschule/reference.py
 tools/fahrschule/bench --self-test
