@@ -95,6 +95,17 @@ int main(){
     assert(o.check(1,1,4)==Evidence::Contradicted&&o.check(1,-1,4)==Evidence::Observed);
     assert(o.check(4,-1,4)==Evidence::Unknown&&o.check(1,-1,5)==Evidence::Unknown);
     o.look(1,-105,4,false);assert(o.check(1,1,4)==Evidence::Unknown);
+    Snapshot line;
+    line.fx=1;line.hazard=7;
+    assert(line.cameraSight(0,0,65)==Snapshot::Unknown);
+    line.agents[line.count++]={0,10,1,0,.9f,.3f,7};
+    assert(line.cameraSight(0,0,65)==Snapshot::Outside);
+    line.yaw=-105;
+    assert(line.cameraSight(0,0,65)==Snapshot::InView);
+    line.agents[line.count++]={0,5,0,1,2.4f,1,8};
+    assert(line.cameraSight(0,0,65)==Snapshot::Blocked);
+    line.agents[1].x=4;
+    assert(line.cameraSight(0,0,65)==Snapshot::InView);
     Review r;Snapshot s;
     for(int i=0;i<=600;i++){
         s.time=i*.05;
@@ -102,6 +113,15 @@ int main(){
         r.record(s);
     }
     assert(r.at(13)->time==13&&r.at(28)->time==28&&r.at(30)->time<28.2);
+    for(int i=601;i<=1800;i++){
+        s.time=i*.05;
+        r.record(s);
+        if(i==1000)r.note(s.time,5,"collision");
+        if(i==1500)r.note(s.time,2,"signal");
+    }
+    assert(r.at(40)->time==40&&r.at(55)->time==55);
+    r.selected=1;assert(r.at(13)->time==13&&r.at(28)->time==28);
+    r.selected=2;assert(r.at(65)->time==65&&r.at(80)->time==80);
     r.clear();assert(!r.at(2));
     assert(std::abs(Optics::horizontal(Optics::vertical(60,60,1.6f),1.6f)-53.13f)<.01f);
     for(unsigned i=421;i<681;i++){crossing(i,false);crossing(i,true);}

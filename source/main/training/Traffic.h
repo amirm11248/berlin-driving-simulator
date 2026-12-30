@@ -10,6 +10,9 @@ struct Obstacle {
 struct Nearby {
     Obstacle cars[50];
     int count=0;
+    // Recorded actors are independent of the player's collision candidates.
+    Obstacle visibleArea[64];
+    int recorded=0;
     int phase=-1,conflictId=-1;
     float ttc=2;
     bool braking=false,cyclist=false;

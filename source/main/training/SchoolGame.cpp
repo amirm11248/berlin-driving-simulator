@@ -648,15 +648,20 @@ bool drive(ActorPtr a,float frame){
         snap.lane=int(std::round(((std::abs(f.x)>.7f?p.z:p.x)-64)/128));
         snap.light=nearby().phase;
         snap.gap=100;
-        for(int i=0;i<nearby().count;i++){
-            auto& car=nearby().cars[i];
-            snap.agents[snap.count++]={car.center.x,car.center.z,car.forward.x,car.forward.z,car.halfLength,car.halfWidth};
+        for(int i=0;i<nearby().recorded;i++){
+            auto& car=nearby().visibleArea[i];
+            snap.agents[snap.count++]={car.center.x,car.center.z,car.forward.x,car.forward.z,car.halfLength,car.halfWidth,car.id};
             auto d=car.center-p;
             float clearance=d.length()-car.halfLength;
             if(clearance<snap.gap){snap.gap=clearance;snap.hazard=car.id;}
         }
         snap.ttc=nearby().ttc;snap.braking=nearby().braking;
         if(nearby().conflictId>=0)snap.hazard=nearby().conflictId;
+        auto viewport=ImGui::GetIO().DisplaySize;
+        if(!chase&&angle!=180&&viewport.y>0){
+            auto origin=p-f*(1.83f-seatDepth)-right*.35f;
+            snap.sight=snap.cameraSight(origin.x,origin.z,Optics::horizontal(fov,viewport.x/viewport.y));
+        }
         review.record(snap);
         bool danger=snap.gap<2||snap.ttc<=1.5f;
         if(snap.ttc<.8f&&std::abs(speed)>4&&c.brake<.15f)
@@ -1223,7 +1228,15 @@ void panel(){
             if(drill.selection)ImGui::TextWrapped("%s",drill.text());
             ImGui::Combo("Exercise",&exercise,exerciseNames,8);
             if(review.written&&ImGui::TreeNode("Auswertung und Wiederholung")){
-                for(auto& note:review.top)if(note.priority)ImGui::TextWrapped("%.1f s   %s",note.time,note.text);
+                for(auto& note:review.top)if(note.priority){
+                    int index=int(&note-review.top);
+                    ImGui::PushID(index);
+                    if(ImGui::SmallButton("Zeigen")){
+                        feedback.stop();review.selected=index;reviewTime=0;reviewing=true;slowPlay=false;
+                    }
+                    ImGui::SameLine();ImGui::TextWrapped("%.1f s   %s",note.time,note.text);
+                    ImGui::PopID();
+                }
                 ImGui::TextWrapped("Kamera zeigt eine Blickmöglichkeit. Aufmerksamkeit unbekannt.");
                 if(ImGui::Checkbox("Replay",&reviewing)){
                     feedback.stop();reviewTime=0;slowPlay=false;
@@ -1233,10 +1246,13 @@ void panel(){
                     ImGui::Checkbox("0.5x",&slowPlay);
                     if(slowPlay)reviewTime=std::min(5.f,reviewTime+.5f*ImGui::GetIO().DeltaTime);
                     ImGui::SliderFloat("Seconds",&reviewTime,-10,5);
-                    double mark=review.mark>=0?review.mark:review.at(1e12)->time;
+                    double mark=review.top[review.selected].priority?review.top[review.selected].time:review.at(1e12)->time;
                     auto r=review.at(mark+reviewTime);
                     ImGui::Text("%.2f s  %.1f km/h  Gang %d  Blinker %d  Blick %.0f",r->time,r->speed,r->gear,r->signal,r->yaw);
                     ImGui::Text("Konflikt-ID %d   Ampel %d   Abstand ca. %.1f m",r->hazard,r->light,r->gap);
+                    static const char* sight[]={"unbekannt","außerhalb","durch Fahrzeug verdeckt","im Kamerawinkel"};
+                    ImGui::Text("Sichtlinie zum Ziel (2D) %s",sight[r->sight]);
+                    ImGui::Text("Gas %.0f%%  Bremse %.0f%%  Kupplung %.0f%%",100*r->pedals.gas,100*r->pedals.brake,100*r->pedals.clutch);
                     if(r->ttc<2)ImGui::Text("Prognose %.2f s   Bremsung des anderen Fahrzeugs %s",r->ttc,r->braking?"ja":"unbekannt");
                     auto origin=ImGui::GetCursorScreenPos();
                     auto canvas=ImGui::GetWindowDrawList();
@@ -1254,7 +1270,7 @@ void panel(){
                         auto& o=r->agents[i];
                         if(reviewView==0&&(o.x-r->x)*r->fx+(o.z-r->z)*r->fz<0)continue;
                         canvas->AddLine(project(o.x-o.fx*o.length,o.z-o.fz*o.length),
-                            project(o.x+o.fx*o.length,o.z+o.fz*o.length),IM_COL32(255,160,63,255),o.width*14);
+                            project(o.x+o.fx*o.length,o.z+o.fz*o.length),o.id==r->hazard?IM_COL32(250,80,85,255):IM_COL32(255,160,63,255),o.width*14);
                     }
                     canvas->AddLine(project(r->x,r->z),project(r->x-r->fx*4,r->z-r->fz*4),IM_COL32(80,230,200,255),14);
                     canvas->PopClipRect();ImGui::Dummy({360,186});

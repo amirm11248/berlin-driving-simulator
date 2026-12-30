@@ -261,7 +261,8 @@ struct CityTraffic {
             if(dt>0&&vertical&&kmh>2&&std::abs(nose.z-p.z)<2.5f&&
                (nose.x-x)*dir>0&&(nose.x-x)*dir<7+rate[id]*1.3f&&rate[id]>1)
                 monitor.warn("Tram crossing - keep the tracks clear");
-            if(p.squaredDistance(player)<400)snapshot.cars[snapshot.count++]={p,f,rate[id],7,1.22f};
+            if(p.squaredDistance(player)<400)snapshot.cars[snapshot.count++]={p,f,rate[id],7,1.22f,50+id};
+            if(draw&&p.squaredDistance(player)<1600)snapshot.visibleArea[snapshot.recorded++]={p,f,rate[id],7,1.22f,50+id};
         }
         for(unsigned i=0;i<walkers.size();i++){
             auto& w=walkers[i];
@@ -279,6 +280,7 @@ struct CityTraffic {
             if(draw&&w.active&&w.position().squaredDistance(player)<225){
                 auto pos=w.position();
                 auto motion=w.dir*(w.back?-1.46f:1.46f);
+                if(snapshot.recorded<16)snapshot.visibleArea[snapshot.recorded++]={pos,w.dir,1.46f,.3f,.3f,100+int(i)};
                 Footprint ego{player.x,player.z,heading.x,heading.z,2.27f,.89f,velocity.x,velocity.z};
                 Footprint other{pos.x,pos.z,w.dir.x,w.dir.z,.3f,.3f,motion.x,motion.z};
                 float first;
@@ -443,6 +445,7 @@ struct CityTraffic {
                 }
             }
             if(draw&&car.pos.squaredDistance(player)<1600){
+                if(snapshot.recorded<64)snapshot.visibleArea[snapshot.recorded++]={car.pos,car.f,car.speed,half,bike?.35f:bus?1.22f:.9f,i};
                 Footprint ego{player.x,player.z,heading.x,heading.z,2.27f,.89f,velocity.x,velocity.z};
                 Footprint other{car.pos.x,car.pos.z,car.f.x,car.f.z,half,bike?.35f:bus?1.22f:.9f,
                                 car.f.x*car.speed,car.f.z*car.speed};
