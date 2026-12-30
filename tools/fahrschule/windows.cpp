@@ -45,6 +45,13 @@ static std::vector<std::array<float,3>> scriptAt(int fps){
     return inputs;
 }
 int main(int argc,char** argv){
+    Stream buttons;
+    buttons.killMask=Left|Right;
+    buttons.submit({},0);assert(buttons.arm());
+    Controls chord;
+    chord.buttons=Left;buttons.submit(chord,.001);
+    chord.buttons|=Right;buttons.submit(chord,.003);
+    assert(buttons.kill&&buttons.count==1&&!buttons.edges[0].press);
     if(argc>1){
         FILE* file=std::fopen(argv[1],"w");assert(file);
         SteeringFeel feel;

@@ -67,8 +67,12 @@ struct Stream {
         double dt=time-reportTime;
         rate=seen&&dt>.0001&&dt<.05?clamp((c.steer-last.steer)/dt,-4,4):0;
         reportTime=time;
-        if(killMask&&(c.buttons&killMask)==killMask)kill=true;
+        if(killMask&&(c.buttons&killMask)==killMask){
+            kill=true;
+            for(int i=0;i<count;i++)edges[i].press&=~killMask;
+        }
         int press=c.buttons&~last.buttons;
+        if(kill)press&=~killMask;
         last=c;seen=true;++seq;
         if(!armed)return;
         if(!(c.buttons&(Up|Down)))blocked=false;

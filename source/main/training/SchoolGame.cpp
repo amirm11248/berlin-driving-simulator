@@ -628,6 +628,7 @@ bool drive(ActorPtr a,float frame){
     if(!replay&&!manualPause){
         auto input=App::GetInputEngine();
         if(input->isKeyDown(OIS::KC_B))angle=180;
+        else if(input->isKeyDown(OIS::KC_R))angle=165;
         else if(input->isKeyDown(OIS::KC_A))angle=105;
         else if(input->isKeyDown(OIS::KC_D))angle=-105;
     }
@@ -926,6 +927,8 @@ static void setup(){
             if(ImGui::Checkbox("Force feedback",&feedback.enabled)&&!feedback.enabled)shutdown();
             ImGui::Combo("Wheel emergency stop",&killChord,"F8 only\0Both paddles\0Both indicators\0");
             s.killMask=killChord==1?(Up|Down):killChord==2?(Left|Right):0;
+            if(s.killMask&(Left|Right))ImGui::TextDisabled("Both indicators together stop the motor. Use one at a time.");
+            if((s.killMask&(Up|Down))&&(!hPattern||automatic))ImGui::TextDisabled("Both paddles together stop the motor and cancel pending shifts.");
             ImGui::Checkbox("Wheel diagnostics",&diagnostics);
             if(feedback.enabled){
                 ImGui::SameLine();
@@ -1277,7 +1280,7 @@ void panel(){
         ImGui::TextUnformatted("E / Q   Shift     X   Neutral     Y   Reverse     P   Parking brake");
         ImGui::Separator();
         if(std::getenv("SCHULE_CITY"))ImGui::Checkbox("City map",&showMap);
-        ImGui::TextUnformatted("J / L   Indicators     B   Rear view     A / D   Shoulder check");
+        ImGui::TextUnformatted("J / L   Indicators     B   Parking camera     R   Rear window     A / D   Shoulder check");
         if(!automatic&&(!direct||!hPattern))ImGui::TextUnformatted("For reverse, hold clutch and brake in neutral, then hold Y.");
         ImGui::TextUnformatted("H   Horn     F8   Stop force feedback");
         if(std::getenv("SCHULE_CITY"))ImGui::Checkbox("Five-second traffic warnings",&rules().enabled);
