@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Sequential validation. Never opens a physical G920."""
-import argparse, json, os, platform, subprocess, sys, time
+import argparse, json, os, platform, re, subprocess, sys, time
 from pathlib import Path
 here=Path(__file__).resolve().parent
 root=here.parents[1]
@@ -27,7 +27,16 @@ def run(name,cmd,*params,**settings):
     if result.returncode:print('FAILED',path,flush=True)
     return not result.returncode
 if args.mac and not run('release','build'):sys.exit(1)
-run('portable','test')
+if run('portable','test'):
+    log=(out/'portable.log').read_text(errors='replace')
+    groups=re.findall(r'(\d+) moving approaches: red (\d+) pedestrian (\d+) blocked (\d+) ego (\d+) agent (\d+)',log)
+    keys=('approaches','red','pedestrian','blocked','ego','agent')
+    summary['portable_evidence']=dict(
+        synthetic_relative_rms=float(re.search(r'Window sweep relative combined RMS ([0-9.e+-]+)',log)[1]),
+        paired_crossings=int(re.search(r'PASS (\d+) seeded perpendicular conflicts',log)[1]),
+        district=[dict(zip(keys,map(int,g))) for g in groups],
+        checks=[line for line in log.splitlines() if line.startswith('PASS ')])
+    report.write_text(json.dumps(summary,indent=2))
 if args.mac:
     for name in ('check-audio','check-city','check-road','check-starts','check-hold'):run(name,name)
     for mode in ('left','right','recovery'):run(mode,'smoke',mode)
