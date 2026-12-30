@@ -46,6 +46,8 @@ int main(){
         }
         int matches=0;
         for(unsigned j=0;j<m.count;j++)matches+=m.events[j].cue==i;
+        assert(m.count&&m.clips[0].size>30&&m.clips[0].size<=104);
+        assert(m.clips[0].path[0].t<m.events[0].at.time&&m.clips[0].path[m.clips[0].size-1].t>m.events[0].at.time);
         if(matches!=1){printf("%s at %d Hz count %d\n",cues[i].id,hz,matches);return 1;}
         if(i<2||i==26){
             assert(m.stalls==1&&m.count==1);

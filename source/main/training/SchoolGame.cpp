@@ -271,9 +271,14 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         else if(t<2.6f&&is("second"))v.buttons=Up;
         if(t>=2.8f){
             v.gas=is("dump")||is("gentle")?0:is("flare")?.6f:.26f;
-            v.clutch=is("dump")?0:is("flare")?.52f:clamp(1-(t-2.8f)*(is("gentle")?.14f:.38f));
+            v.clutch=is("dump")?0:is("flare")?(t<4.4f?1.f:.64f):clamp(1-(t-2.8f)*(is("gentle")?.14f:.38f));
+            if(is("gentle")){
+                // Settle at the bite until the car catches up.
+                float engagement=std::min(.275f,(t-2.8f)*.16f)+std::max(0.f,t-7)*.32f;
+                v.clutch=clamp(1-engagement);
+            }
             if(t>=6&&t<6.45f&&is("interrupt")){
-                v.clutch=t<6.12f?1:0;
+                v.clutch=(keys.last.buttons&Up)?0:1;
                 if(t>=6.08f)v.buttons=Up;
             }
             if(t>=9){v.gas=0;v.brake=.54f;v.clutch=is("late")?0:1;}
@@ -520,7 +525,11 @@ bool drive(ActorPtr a,float frame){
         }
         shutdown();park(a);
     }
-    if(a->ar_state==ActorState::LOCAL_REPLAY){script().reset();if(motorArmed)shutdown();return true;}
+    if(a->ar_state==ActorState::LOCAL_REPLAY){
+        script().reset();e->driveModel.box.cancel();keys.flush();wheel.input.flush();
+        if(motorArmed||motorConsent)shutdown();
+        return true;
+    }
     double time=App::GetGameContext()->GetActorManager()->GetTotalTime();
     float dt=clamp(time-previous,0,.1);previous=time;
     auto f=heading(a),p=bumper(a);
@@ -555,6 +564,8 @@ bool drive(ActorPtr a,float frame){
         if(menuReleased&&(s.last.buttons&Menu))resumeHeld=true;
         if(resumeHeld&&s.last.neutral()){resume();resumeHeld=false;}
     }
+    const Controls applied=c;
+    const float appliedEngagement=e->getClutch();
     c=s.armed?s.last:Controls{};
     if(direct&&fullRange&&!manualPause){
         auto cal=wheel.calibration;
@@ -572,7 +583,7 @@ bool drive(ActorPtr a,float frame){
     auto& model=e->driveModel;
     model.active=!automatic&&!std::getenv("SCHULE_LEGACY")&&!std::getenv("SCHULE_STOCK_CLUTCH");
     if(!model.active)model.box.cancel();
-    if(model.active&&SOUND_GET_STATE(a,SS_TRIG_ENGINE))SOUND_STOP(a,SS_TRIG_ENGINE);
+    if(model.active&&SOUND_GET_STATE(a,SS_TRIG_ENGINE)){SOUND_STOP(a,SS_TRIG_ENGINE);}
     if(c.buttons&Menu)pause();
     for(int i=0;i<s.count;i++){
         auto edge=s.edges[i];
@@ -827,8 +838,8 @@ bool drive(ActorPtr a,float frame){
     auto& scenario=encounterDrive();
     if(!manualPause&&!automatic&&model.active){
         EvidenceFrame frame;
-        frame.time=time-startTime;frame.energy=e->trainingClutchJ;frame.pedals=c;frame.x=p.x;frame.z=p.z;
-        frame.speed=speed;frame.rpm=e->getRPM();frame.slip=e->getRPM()-e->getInputShaftRPM();
+        frame.time=time-startTime;frame.energy=e->trainingClutchJ;frame.pedals=applied;frame.x=p.x;frame.z=p.z;
+        frame.speed=speed;frame.rpm=e->getRPM();frame.slip=e->getRPM()-model.box.shaft*9.5492966f;
         frame.gear=e->getGear();frame.prior=model.box.prior;frame.target=model.box.target;frame.top=e->getNumGears();
         frame.reason=model.box.failure;frame.rejected=model.box.rejected;frame.shifting=model.box.phase!=Transmission::Idle;
         frame.capacity=e->trainingClutch.capacity;frame.torque=e->trainingTorqueNm;frame.temp=model.plate.c;
@@ -998,10 +1009,10 @@ bool drive(ActorPtr a,float frame){
         fprintf(stderr,"TRACE,%.4f,%.4f,%.3f,%d,%.1f,%.3f,%.3f,%.2f,%.2f,%d,%d,%.3f,%.4f\n",time-startTime,gap,speed,e->getGear(),e->getRPM(),c.clutch,e->getClutch(),e->getTorque(),c.brake,e->isRunning(),a->getParkingBrake(),lateral,frame);
         if(auto seconds=std::getenv("SCHULE_SECONDS")){
             fprintf(stderr,"SHAFT,%.5f,%d,%.4f,%.2f,%.2f,%.2f,%.2f,%.3f,%.4f,%.4f,%.3f,%.3f,%.2f,%.4f,%.3f,%.4f\n",
-                time-startTime,e->getGear(),e->getClutch(),e->getRPM(),e->getInputShaftRPM(),
-                e->trainingTorqueNm,e->trainingClutchJ,e->trainingSlipSeconds,c.gas,c.brake,
+                time-startTime,e->getGear(),appliedEngagement,e->getRPM(),model.active?model.box.shaft*9.5492966f:e->getInputShaftRPM(),
+                e->trainingTorqueNm,e->trainingClutchJ,e->trainingSlipSeconds,applied.gas,applied.brake,
                 e->trainingClutch.capacity,e->trainingClutch.request,e->isRunning()?e->getCurEngineTorque():0.f,
-                e->trainingIdleCorrection,a->ar_wheel_speed,c.clutch);
+                e->trainingIdleCorrection,a->ar_wheel_speed,applied.clutch);
             fprintf(stderr,"BENCH,%.6f,%.9f,%.4f,%.4f,%.3f,%d,%u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
                 time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
                 eye.x,eye.y,eye.z,look.x,look.y,look.z);
@@ -1364,6 +1375,32 @@ void panel(){
         }
     }
     if(accord)contact(scene,App::GetGameContext()->GetTerrain(),bumper(a),forward);
+    if(!manualPause&&!chase&&visibilityEffects){
+        auto layer=ImGui::GetBackgroundDrawList();
+        if(glass.night){
+            int darkness=a->getHighBeamsVisible()?85:a->getHeadlightsVisible()?132:195;
+            layer->AddRectFilledMultiColor({0,0},size,IM_COL32(4,11,26,202),IM_COL32(4,11,26,202),
+                IM_COL32(4,11,26,darkness),IM_COL32(4,11,26,darkness));
+        }else if(glass.glare&&forward.x>.6f){
+            layer->AddCircleFilled({size.x*(.5f+.5f*forward.z),size.y*.21f},size.y*.23f,IM_COL32(255,235,180,int(100*(forward.x-.6f))),40);
+        }
+        if(glass.fog>0)layer->AddRectFilled({0,0},size,IM_COL32(197,217,225,int(120*glass.fog)));
+        if(glass.water>0){
+            for(int i=1;i<=180;i++){
+                float u=(i*313%997)*.001f,v=(i*163%991)*.001f;
+                if(i>180*glass.water&&u>.08f&&u<.92f&&v>.18f)continue;
+                float x=u*size.x,y=v*size.y;
+                layer->AddLine({x,y},{x-1,y+5},IM_COL32(214,231,247,int(90*std::min(1.f,glass.water*8))),1.4f);
+            }
+        }
+        if(glass.phase>0&&std::abs(yaw)<45){
+            float angle=.16f+2.42f*std::sin(3.141593f*glass.phase);
+            for(float u:{.31f,.68f}){
+                ImVec2 pivot{size.x*u,size.y};
+                layer->AddLine(pivot,{pivot.x+size.y*.64f*std::cos(angle),size.y*(1-.64f*std::sin(angle))},IM_COL32(21,27,34,210),5);
+            }
+        }
+    }
     if(showMirrors&&!chase){
         try{
             for(int i=0;i<3;i++)if(!mirrors[i].camera)mirrors[i].create(App::GetGfxScene()->GetSceneManager(),i);
@@ -1383,32 +1420,6 @@ void panel(){
         if(showMap&&std::getenv("SCHULE_CITY"))districtMap(bumper(a),forward);
         instruments(filtered,e->getRPM(),e->getGear(),e->isRunning(),a->getParkingBrake(),c);
         auto draw=ImGui::GetForegroundDrawList();
-        if(!chase&&visibilityEffects){
-            auto layer=ImGui::GetBackgroundDrawList();
-            if(glass.night){
-                int darkness=a->getHighBeamsVisible()?85:a->getHeadlightsVisible()?132:195;
-                layer->AddRectFilledMultiColor({0,0},size,IM_COL32(4,11,26,202),IM_COL32(4,11,26,202),
-                    IM_COL32(4,11,26,darkness),IM_COL32(4,11,26,darkness));
-            }else if(glass.glare&&forward.x>.6f){
-                layer->AddCircleFilled({size.x*(.5f+.5f*forward.z),size.y*.21f},size.y*.23f,IM_COL32(255,235,180,int(100*(forward.x-.6f))),40);
-            }
-            if(glass.fog>0)layer->AddRectFilled({0,0},size,IM_COL32(197,217,225,int(120*glass.fog)));
-            if(glass.water>0){
-                for(int i=1;i<=180;i++){
-                    float u=(i*313%997)*.001f,v=(i*163%991)*.001f;
-                    if(i>180*glass.water&&u>.08f&&u<.92f&&v>.18f)continue;
-                    float x=u*size.x,y=v*size.y;
-                    layer->AddLine({x,y},{x-1,y+5},IM_COL32(214,231,247,int(90*std::min(1.f,glass.water*8))),1.4f);
-                }
-            }
-            if(glass.phase>0&&std::abs(yaw)<45){
-                float angle=.16f+2.42f*std::sin(3.141593f*glass.phase);
-                for(float u:{.31f,.68f}){
-                    ImVec2 pivot{size.x*u,size.y};
-                    layer->AddLine(pivot,{pivot.x+size.y*.64f*std::cos(angle),size.y*(1-.64f*std::sin(angle))},IM_COL32(21,27,34,210),5);
-                }
-            }
-        }
         if(instrumentDetails){
             auto& m=e->driveModel;
             bool test=e->hasContact()&&glass.check>0;
@@ -1421,10 +1432,10 @@ void panel(){
                 a->getFogLightsVisible()?"FOG":"",glass.rearFog?"REAR FOG":"",
                 a->getBlinkType()==BLINK_WARN?"HAZARD":"",glass.demist?"DEMIST":"",
                 m.cut?"LIMIT":"",m.stress>.1f?"RPM!":"");
-            draw->AddText({22,28},IM_COL32(255,219,141,255),state);
+            draw->AddText({22,size.y-128},IM_COL32(255,219,141,255),state);
             if(m.active){
                 snprintf(state,sizeof state,"~ %.0f °C   BAT %.0f%%   BRAKE %.0f%%   CL %.0f °C   WIPER %d",m.coolant.c,m.charge*100,m.pressure*100,m.plate.c,glass.wiper);
-                draw->AddText({22,50},IM_COL32_WHITE,state);
+                draw->AddText({22,size.y-106},IM_COL32_WHITE,state);
             }
         }
         if(e->driveModel.box.phase!=Transmission::Idle){
@@ -1575,6 +1586,21 @@ void panel(){
                     auto& frame=event.at;
                     auto& cue=cues[event.cue];
                     ImGui::TextWrapped("%s  %.1f s   %s",cue.id,frame.time,guide.english?cue.en:cue.de);
+                    ImGui::PushID(int(n));
+                    auto& clip=coach.clips[(coach.count-n-1)%64];
+                    if(clip.size&&ImGui::TreeNode(guide.english?"Pedal replay (schematic)":"Pedalverlauf (schematisch)")){
+                        static float offset=0;
+                        ImGui::SliderFloat("s",&offset,-6,4);
+                        unsigned pos=0;
+                        while(pos+1<clip.size&&clip.path[pos+1].t<=frame.time+offset)++pos;
+                        auto& point=clip.path[pos];
+                        ImGui::Text("%+.2f s   %.1f km/h   %.0f rpm   G %d",point.t-frame.time,point.speed,point.rpm,point.gear);
+                        ImGui::ProgressBar(point.gas,{230,13},"Gas");
+                        ImGui::ProgressBar(point.brake,{230,13},guide.english?"Brake":"Bremse");
+                        ImGui::ProgressBar(point.clutch,{230,13},guide.english?"Clutch":"Kupplung");
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
                     ImGui::TextDisabled("%.1f km/h   %.0f rpm   %.0f Nm   %.1f kJ   %.0f °C",frame.speed,frame.rpm,frame.torque,frame.energy*.001,frame.temp);
                 }
                 if(ImGui::Button(guide.english?"Export CSV":"CSV speichern")){

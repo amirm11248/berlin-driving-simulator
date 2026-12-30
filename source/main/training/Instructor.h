@@ -45,9 +45,20 @@ struct EvidenceFrame {
     unsigned rejected=0,hits=0;
     bool running=false,key=false,park=false,assist=false,conflict=false,slipControl=false,blocked=false,hot=false,shifting=false;
 };
+// Six seconds before and four after each event, sampled at up to 10 Hz.
+// Retain only the driver's trajectory here. Review owns the traffic clips.
+struct ManualClip {
+    struct Point {double t;float x,z,rpm,speed,gas,brake,clutch;int gear;};
+    std::array<Point,104> path{};
+    unsigned size=0;
+};
 struct Instructor {
     struct Event {EvidenceFrame at;int cue=0;double start=0,end=0,recovered=0;float confidence=0;};
     std::array<Event,64> events{};
+    std::array<ManualClip,64> clips{};
+    std::array<ManualClip::Point,61> history{};
+    unsigned samples=0;
+    double sampled=-1;
     struct Timer {float duration=0;double until=0;bool active=false;unsigned serial=0;};
     Timer timer[sizeof cues/sizeof *cues]{};
     EvidenceFrame last;
@@ -63,6 +74,17 @@ struct Instructor {
         f.acc=last.acc+((f.speed-last.speed)/(3.6f*dt)-last.acc)*dt/(.09f+dt);
         f.jerk=last.jerk+((f.acc-last.acc)/dt-last.jerk)*dt/(.08f+dt);
         peakJerk=std::max(peakJerk,std::abs(f.jerk));
+        if(f.time-sampled>=.099){
+            sampled=f.time;
+            ManualClip::Point point{f.time,f.x,f.z,f.rpm,f.speed,f.pedals.gas,f.pedals.brake,f.pedals.clutch,f.gear};
+            history[samples++%61]=point;
+            for(unsigned k=0;k<std::min(count,64u);k++){
+                unsigned index=(count-1-k)%64;
+                if(f.time-events[index].at.time>4)break;
+                auto& clip=clips[index];
+                if(clip.size<clip.path.size())clip.path[clip.size++]=point;
+            }
+        }
         auto mark=[&](int i,bool state){
             Timer& t=timer[i];
             if(!state){t.active=false;t.duration=0;return;}
@@ -73,6 +95,10 @@ struct Instructor {
             }
             if(t.duration<cues[i].delay||f.time<t.until)return;
             t.active=true;t.until=f.time+2;t.serial=count++;
+            auto& clip=clips[t.serial%64];
+            clip.size=0;
+            for(unsigned k=samples>61?samples-61:0;k<samples;k++)
+                if(f.time-history[k%61].t<=6)clip.path[clip.size++]=history[k%61];
             events[t.serial%events.size()]={f,i,f.time-t.duration,f.time,0,cues[i].priority>=3?.9f:.65f};
         };
         auto c=f.pedals;
@@ -89,7 +115,7 @@ struct Instructor {
             }
         }
         bool stop=stall&&coupled&&v<12&&last.pedals.brake>.1f&&last.acc<-.1f;
-        bool launch=stall&&!stop&&coupled&&v<6&&last.pedals.brake<.1f;
+        bool launch=stall&&!stop&&f.gear&&c.clutch<.82f&&v<6&&last.pedals.brake<.1f;
         mark(0,stop);mark(1,launch);mark(26,stall&&!stop&&!launch);
         release=last.pedals.clutch-c.clutch>dt*2?.18f:std::max(0.f,release-dt);
         bool shock=drive&&release>0&&std::abs(f.jerk)>12&&std::abs(f.torque-last.torque)>35;
@@ -112,7 +138,7 @@ struct Instructor {
         mark(30,coupled&&rpm>6900&&f.torque< -5);
         mark(13,f.running&&(c.clutch>.85f||(!f.gear&&v<1))&&rpm>2700&&c.gas>.25f&&!f.shifting);
         mark(14,!f.gear&&!f.shifting&&v>5&&c.gas>.3f&&c.clutch<.2f);
-        bool comfort=!f.conflict&&!f.slipControl&&c.brake<.85f;
+        bool comfort=stallAt<0&&!f.conflict&&!f.slipControl&&c.brake<.85f;
         mark(17,comfort&&f.speed>8&&f.jerk< -18&&c.brake-last.pedals.brake>.15f);
         if(last.speed>.2f&&v<=.2f)finalStop=.12f;else finalStop=std::max(0.f,finalStop-dt);
         mark(18,comfort&&finalStop>0&&v<=.2f&&f.jerk>10&&f.pressure>.45f);

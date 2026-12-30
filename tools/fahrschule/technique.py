@@ -20,7 +20,7 @@ for mode in ('normal','late','dump','gentle','second','flare','interrupt'):
     shaft=data('SHAFT')
     support=data('SUPPORT')
     assert trace[-1][0]>=13 and any(r[9] and r[0]<2.5 for r in trace)
-    assert all(r[5]==0 for r in shaft if r[1]==0 or r[2]==0)
+    assert all(r[5]==0 for r in shaft if r[1]==0 or r[2]==0 or r[10]==0)
     assert not any(r[1] for r in data('MECH'))
     result[mode]=dict(peak=max(r[2] for r in trace),energy=shaft[-1][6],
         rpm=max(r[4] for r in trace),jerk=max(abs(r[5]) for r in support),

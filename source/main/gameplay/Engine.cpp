@@ -265,8 +265,16 @@ void Engine::UpdateEngine(float dt, int doUpdate)
 
 #ifdef ROR_FAHRSCHULE
     static const bool training=std::getenv("FAHRSCHULE")!=nullptr;
-    if(driveModel.active||(training&&m_actor->ar_filename=="compact.truck"))
-        acc=std::max(acc,trainingIdle.update(m_cur_engine_rpm,m_engine_idle_rpm,acc,dt,m_engine_is_running));
+    if(driveModel.active||(training&&m_actor->ar_filename=="compact.truck")){
+        float idle=trainingIdle.update(m_cur_engine_rpm,m_engine_idle_rpm,acc,dt,m_engine_is_running);
+        // Add limited load compensation below the idle set point. The
+        // controller already lags, and cannot follow a sudden clutch dump.
+        if(driveModel.active&&m_engine_is_running){
+            float reserve=std::clamp((m_engine_idle_rpm-m_cur_engine_rpm)/160.f,0.f,1.f);
+            idle=std::min(.34f,idle*(1+reserve));
+        }
+        acc=std::max(acc,idle);
+    }
     else
 #endif
     acc = std::max(getIdleMixture(), acc);
@@ -445,7 +453,8 @@ void Engine::UpdateEngine(float dt, int doUpdate)
         fuel=!model.cut;
         stall=model.low>.055f;
         crank=m_starter&&model.available()&&model.cranking>.06f;
-        acc*=std::clamp(m_cur_engine_rpm/650.f,.2f,1.f)*(1-.25f*model.stress);
+        // The rig torque map already tapers below idle.
+        acc*=1-.25f*model.stress;
         m_cur_engine_torque=0;
     }
 #endif
