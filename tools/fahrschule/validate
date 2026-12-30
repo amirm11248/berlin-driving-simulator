@@ -21,7 +21,8 @@ def run(name,cmd,*params,**settings):
     path=out/(name+'.log')
     start=time.monotonic()
     with path.open('w') as stream:
-        result=subprocess.run([here/cmd,*params],cwd=root,env={**env,**settings},stdout=stream,stderr=subprocess.STDOUT)
+        command=[sys.executable,here/cmd] if cmd.endswith('.py') else [here/cmd]
+        result=subprocess.run([*command,*params],cwd=root,env={**env,**settings},stdout=stream,stderr=subprocess.STDOUT)
     summary['checks'][name]=dict(exit=result.returncode,seconds=round(time.monotonic()-start,2),log=path.name)
     report.write_text(json.dumps(summary,indent=2))
     if result.returncode:print('FAILED',path,flush=True)
@@ -41,7 +42,8 @@ if run('portable','test'):
     report.write_text(json.dumps(summary,indent=2))
 if args.mac:
     for name in ('check-audio','check-city','check-road','check-starts','check-hold'):run(name,name)
-    for mode in ('left','right','recovery'):run(mode,'smoke',mode)
+    run('technique','technique.py')
+    for mode in ('left','right','recovery','reverse'):run(mode,'smoke',mode)
     for mode in ('abs','swerve'):run(mode,'smoke',mode,SCHULE_PAD='accord')
     for mode in ('mistakes','auto','stop50','circle','skid'):run(mode,'handling',mode)
     for pref in ('write','read'):

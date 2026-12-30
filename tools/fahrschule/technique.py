@@ -33,3 +33,10 @@ assert not result['late']['final_running'] and not result['dump']['final_running
 assert result['flare']['energy']>result['normal']['energy']
 assert 2 in result['second']['gears']
 assert 4 in result['interrupt']['reasons'] and 2 not in result['interrupt']['gears']
+
+assert 'C01' in result['late']['events'] and 'C02' in result['dump']['events']
+assert result['gentle']['final_running'] and result['gentle']['peak']>result['dump']['peak']
+assert 'C04' in result['flare']['events'] and 'G02' not in result['flare']['events']
+assert 'G09' in result['interrupt']['events']
+assert not {'C01','C02','C05','E02'}.intersection(result['normal']['events'])
+print('PASS staged launches, stall attribution, high slip and interrupted shift')

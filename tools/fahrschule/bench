@@ -136,6 +136,17 @@ if a.scenario=='brake':
     report['braking']=braking(rows,shaft,a.kmh)
     report['valid'] &= report['braking']['matched']
 if a.scenario=='hill-grid':
+    with log.open(errors='replace') as stream:
+        samples=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('SUPPORT,')]
+    if len(samples)!=len(rows):sys.exit('Incomplete support observations')
+    settled=[s for s in samples if 1.5<s[0]<2.5]
+    grades=[s[2] for s in settled if s[1]]
+    report['grade_expected']=a.grade*.01*(-1 if a.downhill else 1)
+    report['grade_observed']=stats(grades) if grades else None
+    report['support_fraction']=len(grades)/max(1,len(settled))
+    report['hill_hold_s']=max(s[3] for s in samples)
+    report['filtered_peak_jerk_mps3']=max(abs(s[5]) for s in samples)
+    report['valid'] &= bool(grades and abs(report['grade_expected']-report['grade_observed']['p50'])<.015)
     release=next(i for i,r in enumerate(rows) if r[0]>=2.6)
     speeds=[s[4]/3.6 for s in rows[release:]]
     times=[s[0] for s in rows[release:]]
