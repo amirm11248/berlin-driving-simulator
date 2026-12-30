@@ -27,3 +27,23 @@ inline float transmitted(float engagement,float engineRPM,float inputRPM,
     return std::max(-capacity,std::min(match,capacity));
 }
 }
+
+namespace School {
+// Provisional compact only. A limited integral trims out steady accessory
+// loads. Freeze integration on saturation and bleed it away off idle.
+struct IdleControl {
+    float trim=0,output=0;
+    float update(float rpm,float target,float throttle,float dt,bool running){
+        if(!running||!std::isfinite(rpm+target+throttle+dt)||dt<=0){
+            trim=output=0;return 0;
+        }
+        float error=target-rpm;
+        float request=.045f+error*.00085f+trim;
+        if(throttle>.1f||error< -100)trim*=1-std::min(dt*4,1.f);
+        else if((request<.25f||error<0)&&(request>0||error>0))
+            trim=std::max(-.03f,std::min(.12f,trim+dt*.0005f*error));
+        output+=(std::max(0.f,std::min(.25f,request))-output)*dt/(.09f+dt);
+        return output;
+    }
+};
+}

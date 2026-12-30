@@ -263,6 +263,12 @@ void Engine::UpdateEngine(float dt, int doUpdate)
 {
     float acc = m_cur_acc;
 
+#ifdef ROR_FAHRSCHULE
+    static const bool training=std::getenv("FAHRSCHULE")!=nullptr;
+    if(training&&m_actor->ar_filename=="compact.truck")
+        acc=std::max(acc,trainingIdle.update(m_cur_engine_rpm,m_engine_idle_rpm,acc,dt,m_engine_is_running));
+    else
+#endif
     acc = std::max(getIdleMixture(), acc);
     acc = std::max(getPrimeMixture(), acc);
 

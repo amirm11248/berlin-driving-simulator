@@ -1,7 +1,8 @@
 """Generate an original 4.12 m soft-body rig for the stock Simple asphalt pad."""
-import json,sys,itertools,zipfile
+import json,sys,itertools,zipfile,os
 from pathlib import Path
-p=json.loads(Path(__file__).with_name('compact.json').read_text())
+reference=os.getenv('SCHULE_PAD')=='compact'
+p=json.loads(Path(__file__).with_name('reference.json' if reference else 'compact.json').read_text())
 assert p['schema']==1 and len(p['gears'])==6
 dest=Path(sys.argv[1])
 dest.mkdir(exist_ok=True,parents=True)
@@ -15,7 +16,10 @@ w=p['track']/2
 beams=set()
 def truss(ids):
     beams.update(itertools.combinations(sorted(ids),2))
-for x in [-.76,0,.68,L,L+.72]:
+nose=.91 if reference else .76
+tail=p['length']-nose if reference else L+.72
+for x in [-nose,0,.68,L,tail]:
+    w=p.get('rearTrack',p['track'])/2 if x>=L else p['track']/2
     a=len(nodes)
     for y in [0,.45]:
         for z in [-w+.1,w-.1]:node(x,y,z)
@@ -29,6 +33,7 @@ truss([10,11,14,15,20,21,22,23])
 hydros=[]
 wheels=[]
 for front,i in [(True,4),(False,12)]:
+    w=(p["track"] if front else p.get("rearTrack",p["track"]))/2
     for side in [0,1]:
         sign=side*2-1
         outer=node(0 if front else L,0,sign*(w+.1))
@@ -45,6 +50,9 @@ lines=['Linde 1.4 Fahrschule','globals',f"{p['mass']-128}, 0, school/body",
  'engoption',f"0.025, c, 28, 0.3, 0.15, 0.1, {p['stall']}, {p['idle']}, .32, .03, 35",
  'torquecurve',*[f'{x}, {y}' for x,y in p['curve']],
  'minimass','10','brakes','960, 1250','cameras','0, 4, 1','nodes']
+if reference:
+    lines[0]='Compact 2.0 provisional 6MT'
+    lines[3]='guid b5177144-3951-485c-9e45-892a0b918dda'
 lines.extend(f'{i}, {x}, {y}, {z}' for i,(x,y,z) in enumerate(nodes))
 lines+=['set_beam_defaults 3500000, 2400, 400000, 800000, .028','beams']
 lines.extend(f'{a}, {b}, i' for a,b in sorted(beams))
@@ -54,7 +62,7 @@ for a,b,c,d in [(2,3,7,6),(6,7,11,10),(20,21,23,22),(14,15,19,18),(0,1,3,2),(16,
     lines+=['submesh','texcoords',f'{a}, 0, 0',f'{b}, 1, 0',f'{c}, 1, 1',f'{d}, 0, 1','cab',f'{a}, {b}, {c}',f'{a}, {c}, {d}','backmesh']
 lines+=['end','']
 with zipfile.ZipFile(dest/'Fahrschule.zip','w') as z:
-    z.writestr('linde.truck','\n'.join(lines))
+    z.writestr('compact.truck' if reference else 'linde.truck','\n'.join(lines))
     z.writestr('linde.material','''material school/body
 {
  technique
@@ -81,7 +89,6 @@ print(f"Hof v1: {length} m centreline")
 src=Path(__file__).resolve().parents[2]/'content/simple2-terrain'
 terrain=(src/'simple2_a.terrn2').read_text().replace('Simple Test Terrain Asphalt','Berlin Free Drive').replace('simple2','hofv1').replace('c8012a0a-cfbd-4005-8b10-aee9c97a1779','a15264b7-dc68-4f82-9976-83ddee8144aa')
 roads=[]
-import os
 for ramp in ([] if os.getenv('SCHULE_CITY') or os.getenv('SCHULE_CLEAR') else district['ramps']):
     slope=ramp['grade']
     assert 0<slope<=.1

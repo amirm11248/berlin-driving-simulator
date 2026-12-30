@@ -4,6 +4,15 @@
 #include <cstdio>
 int main(){
     using namespace School;
+    for(float step:{.00025f,.0005f,.001f}){
+        IdleControl idle;
+        float start=idle.update(500,800,0,step,true);
+        assert(start>0&&start<.01f);
+        for(int i=0;i<5000;i++)assert(idle.update(500,800,0,step,true)<=.25001f);
+        assert(idle.trim<=.12f);
+        for(int i=0;i<5000;i++)idle.update(1800,800,.5,step,true);
+        assert(idle.output<.001f&&idle.update(0,800,0,step,false)==0);
+    }
     assert(!transmitted(1,NAN,300,4,.02,6,.001));
     assert(std::abs(heatJ(-100,60,1)-628.31853)<.001);
     assert(!canHold(1300,.15,brakeCapacity(12000,.02,2000,.31),0,.0005));

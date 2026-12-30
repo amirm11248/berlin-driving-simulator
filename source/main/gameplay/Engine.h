@@ -20,6 +20,9 @@
 */
 
 #pragma once
+#ifdef ROR_FAHRSCHULE
+#include "training/Clutch.h"
+#endif
 
 /// @file
 
@@ -45,6 +48,7 @@ class Engine : public RefCountingObject<Engine>
 
 public:
 #ifdef ROR_FAHRSCHULE
+    School::IdleControl trainingIdle;
     double trainingClutchJ=0;
     float trainingSlipSeconds=0, trainingTorqueNm=0;
 #endif

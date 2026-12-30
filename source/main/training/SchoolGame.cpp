@@ -348,7 +348,7 @@ static void shift(ActorPtr a,int request,Controls at,double time){
     auto e=a->ar_engine;
     int g=e->getGear();
     int next=(request&Down)?g-1:g+1;
-    float predicted=next>0&&next<=e->getNumGears()?std::abs(speed)*e->getGearRatio(next)*e->getDiffRatio()/(.31f*6.283185f*.06f):0;
+    float predicted=next>0&&next<=e->getNumGears()?std::abs(speed)*e->getGearRatio(next)*e->getDiffRatio()/(vehicle(a->ar_filename).radius*6.283185f*.06f):0;
     int target=selector.target(g,request,at.clutch,speed,e->getNumGears(),predicted,e->getShiftUpRPM());
     if(*selector.warning){warning=selector.warning;until=time+1.6;}
     if(target==g)return;
@@ -501,7 +501,7 @@ bool drive(ActorPtr a,float frame){
             int next=gate(wheel.input.raw.gates);
             if(next!=gear&&next>=-1&&next<=e->getNumGears()&&c.clutch>=.75f){
                 if(next==0||(next==-1&&std::abs(speed)<.5f&&c.brake>=.2f)||
-                   (next>0&&speed>-.5f&&speed*e->getGearRatio(next)*e->getDiffRatio()*8.56f<e->getShiftUpRPM())){
+                   (next>0&&speed>-.5f&&speed*e->getGearRatio(next)*e->getDiffRatio()/(spec.radius*6.283185f*.06f)<e->getShiftUpRPM())){
                     e->setManualClutch(c.clutch);e->shiftTo(next);
                 }
             }

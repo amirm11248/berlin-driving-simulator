@@ -8,6 +8,7 @@ struct Vehicle {
 };
 inline Vehicle vehicle(const std::string& filename){
     if(filename=="accord.truck")return {228,0,2.60f,.31f,39,2.27f,.89f};
+    if(filename=="compact.truck")return {32,1,2.73558f,.313f,32,2.2733f,.90043f};
     if(filename=="linde.truck")return {32,1,2.64f,.31f,32,2.06f,.865f};
     return {};
 }

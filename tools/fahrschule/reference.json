@@ -1,0 +1,11 @@
+{
+ "schema":1,"variant":"2022 US Civic Hatchback Sport 2.0 6MT",
+ "source":"https://www.hondainfocenter.com/2022/Civic-Hatchback/Feature-Guide/Civic-Hatchback-Specifications/",
+ "wheelbase":2.73558,"track":1.5367,"rearTrack":1.56464,"length":4.5466,"width":1.80086,
+ "curbLb":2932,"frontFraction":0.597,"tyre":"235/40 R18","turns":2.21,"steeringRatio":11.41,
+ "turningDiameterFt":38.1,"discsIn":[11.1,10.2],"gears":[3.643,2.08,1.361,1.024,0.83,0.686],
+ "reverse":3.673,"final":4.1,"peak":187.1,"limit":6800,
+ "inferred":["mass","radius","idle","stall","curve except peak and rated power"],
+ "mass":1405,"radius":0.313,"idle":800,"stall":500,
+ "curve":[[0,0.42],[800,0.55],[1600,0.74],[2500,0.85],[4200,1],[5500,0.96],[6500,0.925],[6800,0.85],[6900,0]]
+}

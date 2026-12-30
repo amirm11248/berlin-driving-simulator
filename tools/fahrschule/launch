@@ -30,6 +30,7 @@ if [[ -n "${SCHULE_PAD:-}" ]];then
     fi
  fi
  map=berlin_training.terrn2
+ if [[ "$SCHULE_PAD" == compact ]];then car=compact.truck;fi
  if [[ "$SCHULE_PAD" == linde ]];then car=linde.truck;fi
 fi
 if [[ "$car" == accord.truck ]];then

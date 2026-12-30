@@ -505,7 +505,7 @@ void ActorSpawner::FinalizeRig()
 #ifdef ROR_FAHRSCHULE
                 // Keep the normal torque division. An explicit legacy axles
                 // section also doubles the input in CalcDifferentials.
-                if (std::getenv("FAHRSCHULE") && (m_actor->ar_filename == "linde.truck" || m_actor->ar_filename == "accord.truck"))
+                if (std::getenv("FAHRSCHULE") && (m_actor->ar_filename == "compact.truck" || m_actor->ar_filename == "linde.truck" || m_actor->ar_filename == "accord.truck"))
                     diff->AddDifferentialType(OPEN_DIFF);
                 else
 #endif
