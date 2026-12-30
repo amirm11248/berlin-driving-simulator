@@ -43,7 +43,7 @@ static bool motorArmed=false;
 static int killChord=1;
 static bool diagnostics=false,fullStrength=false;
 static void emergencyStop(){fullStrength=false;motorArmed=false;feedback.stop();feedback.enabled=false;}
-void shutdown(){motorArmed=false;feedback.close();}
+void shutdown(){fullStrength=false;motorArmed=false;feedback.close();}
 static Stream keys;
 static Selector selector;
 static int routeCount=0;
@@ -151,6 +151,7 @@ static void pause(){
     keys.flush();wheel.input.flush();selector={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
+    shutdown();
     script().reset();rackBus().reset(-1);
     streetAudio().close();cabin.close();nearby().count=0;pause();active=false;
     for(auto& m:mirrors)if(m.camera)m.destroy(App::GetGfxScene()->GetSceneManager());
@@ -426,11 +427,11 @@ bool drive(ActorPtr a,float frame){
         if(!(std::abs(wheelbase-spec.wheelbase)<.15f&&span>1.2f&&span<1.8f&&
              std::abs(a->getAvgPropedWheelRadius()-spec.radius)<.04f)){
             fprintf(stderr,"Unsupported school geometry %.3f x %.3f. Disabling helpers.\n",wheelbase,span);
-            shutdown();suspend();return false;
+            suspend();return false;
         }
         shutdown();park(a);
     }
-    if(a->ar_state==ActorState::LOCAL_REPLAY){script().reset();feedback.stop();return true;}
+    if(a->ar_state==ActorState::LOCAL_REPLAY){script().reset();if(motorArmed)shutdown();return true;}
     double time=App::GetGameContext()->GetActorManager()->GetTotalTime();
     float dt=clamp(time-previous,0,.1);previous=time;
     auto f=heading(a),p=bumper(a);
@@ -471,6 +472,7 @@ bool drive(ActorPtr a,float frame){
         cal.left=0;cal.right=65535;
         c.steer=cal.apply(wheel.input.raw).steer;
     }
+    if(motorArmed&&feedback.mode==Feedback::Failed)emergencyStop();
     if(direct&&(App::GetInputEngine()->isKeyDown(OIS::KC_F8)||s.kill)){
         emergencyStop();s.kill=false;
     }
@@ -920,7 +922,7 @@ static void setup(){
         if(direct){
             ImGui::TextUnformatted("Logitech G920");
             ImGui::SameLine();
-            if(ImGui::Button("Use keyboard")){pause();direct=false;feedback.close();}
+            if(ImGui::Button("Use keyboard")){pause();direct=false;shutdown();}
             if(ImGui::Checkbox("Force feedback",&feedback.enabled)&&!feedback.enabled)shutdown();
             ImGui::Combo("Wheel emergency stop",&killChord,"F8 only\0Both paddles\0Both indicators\0");
             s.killMask=killChord==1?(Up|Down):killChord==2?(Left|Right):0;
@@ -945,13 +947,13 @@ static void setup(){
             }
             if(wheel.calibration.limited)ImGui::Checkbox("Use full 900 degree range",&fullRange);
         }else if(calibrated&&ImGui::Button("Use G920")){
-            direct=true;pause();feedback.close();
+            direct=true;pause();shutdown();
         }
         if(ImGui::Button("Reset calibration in memory")){
             shutdown();wheel.calibration={};step=0;draft={};direct=false;calibrated=false;
         }
         if(ImGui::Button("Calibrate wheel")){
-            feedback.close();step=0;draft={};
+            shutdown();step=0;draft={};
         }
         return;
     }
@@ -1045,11 +1047,11 @@ void panel(){
         generation=wheel.input.generation;
         if(direct)pause();
         direct=false;knownVersion=0;calibrated=false;step=-1;
-        feedback.close();
+        shutdown();
     }
     if(!replay && wheel.device && wheel.input.seen && knownVersion!=wheel.version){
         loadWheel();
-        if(calibrated){pause();direct=true;feedback.close();}
+        if(calibrated){pause();direct=true;shutdown();}
     }
     if(pad&&(strip()||!(replay&&std::getenv("SCHULE_CLEAR"))))yard();
     auto scene=App::GetGfxScene()->GetSceneManager();
@@ -1321,6 +1323,7 @@ void panel(){
             }
         }
         if(ImGui::Button("Restore driving defaults")){
+            shutdown();
             for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
             powerProfile=0;autoPower=false;streetLevel=1;roadVolume=0;seatDepth=0;feedback.physical=false;
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
