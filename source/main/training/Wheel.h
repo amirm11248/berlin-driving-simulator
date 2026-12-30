@@ -16,6 +16,7 @@ inline double now(){
 struct Wheel {
     IOHIDManagerRef manager=nullptr;
     IOHIDDeviceRef device=nullptr;
+    void (*onLoss)()=nullptr;
     Stream input;
     Calibration calibration;
     int version=0;
@@ -27,6 +28,7 @@ struct Wheel {
         return n;
     }
     void error(IOReturn rc){
+        if(onLoss)onLoss();
         input.disconnect();
         snprintf(status,sizeof status,"%s (0x%08x). Check USB and permissions.",
           rc==kIOReturnNotPermitted?"Access denied":"HID error",unsigned(rc));
@@ -81,6 +83,7 @@ struct Wheel {
     static void remove(void* ctx,IOReturn,void*,IOHIDDeviceRef d){
         Wheel& w=*(Wheel*)ctx;
         if(w.device!=d)return;
+        if(w.onLoss)w.onLoss();
         w.device=nullptr;w.input.disconnect();
         strcpy(w.status,"Disconnected. Check USB.");
     }
@@ -90,6 +93,7 @@ struct Wheel {
         if(rc){w.error(rc);return;}
         if(!decode(id,b,n,w.input.raw))return;
         w.input.submit(w.calibration.apply(w.input.raw),now());
+        if(w.input.kill&&w.onLoss)w.onLoss();
         strcpy(w.status,"Input ready");
     }
     void open(){

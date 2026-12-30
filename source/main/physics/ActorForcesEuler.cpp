@@ -22,6 +22,7 @@
 #ifdef ROR_FAHRSCHULE
 #include "training/Assist.h"
 #include "training/Rack.h"
+#include "training/Vehicle.h"
 #include "training/Practice.h"
 #include "training/Traffic.h"
 #endif
@@ -133,24 +134,48 @@ void Actor::CalcForceFeedback(bool doUpdate)
         }
 #ifdef ROR_FAHRSCHULE
         static const bool schoolRack = std::getenv("FAHRSCHULE") != nullptr;
-        if (schoolRack && ar_num_wheels>=2 && !ar_hydros.empty())
+        if (schoolRack && !ar_hydros.empty() && School::rackBus().owner==getInstanceId())
         {
-            static thread_local float sum=0, elapsed=0;
-            sum += (m_force_sensors.accu_hydros_forces-beforeRack)*PHYSICS_DT/ar_hydros.size();
-            elapsed += PHYSICS_DT;
-            if (elapsed>=.0049f)
-            {
-
-                float slide=0;
-                for(int i=0;i<2;++i){
-                    auto& w=ar_wheels[i];
-                    auto axle=(w.wh_axis_node_0->RelPosition-w.wh_axis_node_1->RelPosition).normalisedCopy();
-                    auto v=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
-                    slide+=std::abs(v.dotProduct(axle))*.5f;
+            auto profile=School::vehicle(ar_filename);
+            if(!profile.supported(ar_num_nodes,ar_num_wheels))return;
+            School::RackSample sample;
+            sample.actor=getInstanceId();
+            sample.generation=School::rackBus().generation;
+            sample.rack=(m_force_sensors.accu_hydros_forces-beforeRack)/ar_hydros.size();
+            sample.steer=ar_hydro_dir_command/.96f;
+            auto hub=[&](int i){
+                auto& w=ar_wheels[i];
+                return w.wh_axis_node_0->RelPosition.midPoint(w.wh_axis_node_1->RelPosition);
+            };
+            auto front=hub(0).midPoint(hub(1));
+            auto forward=(front-hub(2).midPoint(hub(3))).normalisedCopy();
+            auto right=forward.crossProduct(Vector3::UNIT_Y);
+            int ri=(hub(0)-hub(1)).dotProduct(right)>0?0:1;
+            for(int i=0;i<2;++i){
+                auto& w=ar_wheels[i];
+                auto& c=i==ri?sample.right:sample.left;
+                if(w.wh_is_detached||isBeingReset()){sample.rack=NAN;continue;}
+                Vector3 normal=Vector3::ZERO;
+                for(int j=0;j<w.wh_num_nodes;++j){
+                    auto n=w.wh_nodes[j];
+                    if(n->nd_has_ground_contact||n->nd_has_mesh_contact){
+                        normal-=n->nd_last_collision_force;
+                        c.nodes+=1;
+                    }
                 }
-                School::rackSample(sum/elapsed,slide,true);
-                sum=elapsed=0;
+                c.normal=normal.normalise();
+                if(c.normal<.001f)normal=Vector3::UNIT_Y;
+                auto axle=w.wh_axis_node_0->RelPosition-w.wh_axis_node_1->RelPosition;
+                if(axle.dotProduct(right)<0)axle=-axle;
+                auto longitudinal=normal.crossProduct(axle).normalisedCopy();
+                auto v=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
+                c.rise=v.dotProduct(normal);
+                c.lateral=v.dotProduct(longitudinal.crossProduct(normal));
+                c.longitudinal=v.dotProduct(longitudinal);
+                c.rolling=w.wh_speed;
+                sample.speed+=.5f*v.dotProduct(forward);
             }
+            m_school_window.step(School::rackBus(),sample,PHYSICS_DT);
         }
 #endif
     }

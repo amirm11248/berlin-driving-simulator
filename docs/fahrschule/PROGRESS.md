@@ -5,3 +5,4 @@ Content 33aaec4ad230ddf9280342887b1ea4ea582fafc9 uninitialized. g920-mac 84674af
 Baseline tools/fahrschule/test failed at clang++ missing. Next run portable C++17 mock suite.
 Pending Mac release build with ROR_FAHRSCHULE, active A/B and soak, driver and motor checks.
 Portable baseline passed all nine programs with c++ -std=c++17 -DSCHOOL_MOCK. bench --self-test passed. Native route untested.
+After 681ddf1: per-actor windows, explicit motor arming, rate and worker safety. Portable suite passed including cleanup failures, 20/30/60 RMS 0.000025 (synthetic only). Next native build, sign/expiry checks and presentation traces.

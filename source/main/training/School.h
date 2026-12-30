@@ -54,12 +54,20 @@ struct Stream {
     Raw raw;
     bool seen=false,armed=false,overflow=false,blocked=false;
     unsigned generation=0,seq=0;
+    double reportTime=0;
+    float rate=0;
+    int killMask=Up|Down;
+    bool kill=false;
     Edge edges[32];
     int count=0;
     void flush(){count=0;armed=false;blocked=false;}
     void disconnect(){flush();seen=false;last={};raw={};seq=0;++generation;}
     bool arm(){if(!seen||!last.neutral())return false;overflow=false;armed=true;return true;}
     void submit(Controls c,double time){
+        double dt=time-reportTime;
+        rate=seen&&dt>.0001&&dt<.05?clamp((c.steer-last.steer)/dt,-4,4):0;
+        reportTime=time;
+        if(killMask&&(c.buttons&killMask)==killMask)kill=true;
         int press=c.buttons&~last.buttons;
         last=c;seen=true;++seq;
         if(!armed)return;

@@ -29,8 +29,10 @@ struct FrontAxle {
 struct SteeringFeel {
     float rate=0, previous=0, filtered=0, slowRise=0, road=0;
     int level=0;
-    int update(float steer,float kmh,float dt,float gain,float damping,float detail,const FrontAxle& axle){
-        float velocity=(steer-previous)/dt;
+    float rackChannel=0,roadChannel=0,dampingChannel=0;
+    bool clipped=false,limited=false;
+    int update(float steer,float kmh,float dt,float gain,float damping,float detail,const FrontAxle& axle,float reportRate=NAN,bool physical=false){
+        float velocity=std::isfinite(reportRate)?reportRate:(steer-previous)/dt;
         previous=steer;
         rate+=(velocity-rate)*dt/(.022f+dt);
         float rolling=clamp((std::abs(kmh)-.3f)/4.f);
@@ -44,19 +46,41 @@ struct SteeringFeel {
         // Pneumatic trail falls away as lateral slip grows past the grip peak.
         float trail=1-.72f*clamp((axle.slip-.75f)/2.25f)*clamp((std::abs(kmh)-8)/15);
         float rack=trail*(.91f*std::tanh(-axle.rack/85.f)+.09f*steer);
+        // Candidate keeps mechanical rack load independent of inferred tyre trail.
+        if(physical)rack=std::tanh(-axle.rack/85.f);
         float assist=.45f+.55f*clamp(std::abs(kmh)/45.f);
         filtered+=(rack-filtered)*dt/(.034f+dt);
         if(contact<=0||rolling<=0){filtered=road=slowRise=0;}
         // Positive HID++ force turns left. Resist steering motion even at
         // parking speeds, without pulling a stationary wheel to centre.
         float scrub=(1-rolling)*.36f*std::tanh(rate*6);
-        float torque=.5f*contact*(rolling*(assist*filtered+detail*road)+scrub+damping*rate);
+        rackChannel=.5f*contact*rolling*assist*filtered;
+        dampingChannel=.5f*contact*(scrub+damping*rate);
+        roadChannel=.5f*contact*rolling*detail*road;
+        float base=rackChannel+dampingChannel;
+        if(physical){
+            float room=clamp(1-std::abs(base));
+            roadChannel=clamp(roadChannel,-room,room);
+        }
+        float torque=base+roadChannel;
+        clipped=std::abs(torque)>=1;
         int target=int(32767*clamp(gain,0,.75f)*clamp(torque,-1,1));
         int delta=std::max(1,int(5400*dt*std::max(1.f,gain/.05f)));
+        limited=std::abs(target-level)>delta;
         level+=std::max(-delta,std::min(delta,target-level));
         return level;
     }
 };
+inline FrontAxle axleFrom(const RackSample& s){
+    auto load=[](const Contact& c){return c.normal/std::max(1.f,c.nodes);};
+    return {s.rack,load(s.right),load(s.left),s.right.rise,s.left.rise,
+            .5f*(std::abs(s.left.lateral)+std::abs(s.right.lateral))};
+}
+inline int replayWindow(SteeringFeel& feel,const RackSample& s,float rate,float gain,float damping,float detail,bool physical){
+    if(!s.valid()){feel={};return 0;}
+    return feel.update(s.steer,s.speed*3.6f,s.seconds,gain,damping,detail,axleFrom(s),rate,physical);
+}
+inline bool fresh(double t,double stamp){return t>=stamp&&t-stamp<=.05;}
 struct Feedback {
     enum Mode {Off,Opening,Free,Drive,Failed};
     std::atomic<Mode> mode{Off};
@@ -66,15 +90,21 @@ struct Feedback {
     std::thread worker;
     SteeringFeel feel;
     std::mutex inputLock;
-    FrontAxle latest{};
-    float latestSteer=0, latestSpeed=0;
-    bool useSolver=false;
-    void submit(float steer,float speed,float dt,const FrontAxle& axle){
-        if(!enabled||gain<=0||!axle.valid()||!std::isfinite(steer)||!std::isfinite(speed)||!(dt>0&&dt<=.05f)){stop();return;}
+    struct Settings {float gain=0,damping=0,detail=0;bool physical=false;} config;
+    bool physical=false,useSolver=false;
+    std::atomic<uint64_t> epoch{0};
+    std::atomic<double> published{0},reportStamp{0},consumed{0},downloaded{0},played{0};
+    std::atomic<unsigned> samples{0},clips{0},limits{0},missed{0},inputSeq{0};
+    float velocity=0;
+    void submit(float steer,float speed,float dt,const FrontAxle& axle,float rate,double report,unsigned seq){
+        if(!enabled||gain<=0||!axle.valid()||!std::isfinite(steer+speed+gain+damping+detail+rate)
+           ||!(dt>0&&dt<=.05f)){stop();return;}
         std::lock_guard<std::mutex> guard(inputLock);
-        if(mode!=Drive)rackSample(0,0,false,true);
-        latest=axle; latestSpeed=speed; latestSteer=steer; useSolver=true;
-        stamp=now();
+        if(mode!=Free&&mode!=Drive)return;
+        if(mode==Free){feel={};feel.previous=steer;published=0;demand=0;}
+        velocity=rate;reportStamp=report;inputSeq=seq;
+        config={gain,damping,detail,physical};
+        useSolver=true;stamp=now();
         Mode expected=Free;mode.compare_exchange_strong(expected,Drive);
     }
     static constexpr float defaultGain=.50f;
@@ -82,12 +112,14 @@ struct Feedback {
     bool enabled=true;
     ~Feedback(){close();}
     void close(){
-        mode=Off;
+        stop();mode=Off;
         if(worker.joinable())worker.join();
         mode=Off;feel={};demand=0;useSolver=false;
     }
     void stop(){
         std::lock_guard<std::mutex> guard(inputLock);
+        ++epoch;
+        rackBus().reset(rackBus().owner.load());
         useSolver=false;
         Mode expected=Drive;
         mode.compare_exchange_strong(expected,Free);
@@ -116,27 +148,39 @@ struct Feedback {
         if(g920_ff_idle(g))fault="Spring release failed";
         else mode.compare_exchange_strong(expected,Free);
         int slot=0;
-        double lastUpdate=0;
-        unsigned serial=0;
+        uint64_t activeGeneration=0;
+        double previousWrite=0;
         while(!fault && mode!=Off){
             double t=now();
-            if(mode==Drive && t-stamp.load()>.05){
-                expected=Drive;
-                mode.compare_exchange_strong(expected,Free);
-            }
+            if(previousWrite&&t-previousWrite>.010)missed+=unsigned((t-previousWrite)/.005)-1;
+            previousWrite=t;
+            uint64_t token=0;
+            int level=0;
             {
                 std::lock_guard<std::mutex> guard(inputLock);
-                if(mode==Drive && useSolver){
-                    auto sample=rackSample();
-                    if(t-lastUpdate>.05){feel={};feel.previous=latestSteer;}
-                    if(sample.serial&&sample.serial!=serial){
-                        latest.rack=sample.rack;latest.slip=sample.slip;serial=sample.serial;
-                        demand=latest.valid()?feel.update(latestSteer,latestSpeed,clamp(t-lastUpdate,.001,.02),gain,damping,detail,latest):0;
-                        lastUpdate=t;
-                    }else if(t-lastUpdate>.05)demand=0;
+                token=epoch;
+                if(mode==Drive&&useSolver){
+                    // Integrate each observation once. Only one USB write per slot.
+                    for(int i=0;i<12;++i){
+                        auto s=rackBus().pop();
+                        if(!s.serial)break;
+                        if(!s.valid()||s.generation!=rackBus().generation||!fresh(now(),s.published)){
+                            demand=0;feel={};published=0;mode=Free;break;
+                        }
+                        activeGeneration=s.generation;
+                        consumed=now();published=s.published;
+                        float rate=fresh(now(),reportStamp)?velocity:0;
+                        demand=replayWindow(feel,s,rate,config.gain,config.damping,config.detail,config.physical);
+                        ++samples;if(feel.clipped)++clips;if(feel.limited)++limits;
+                    }
+                }
+                if(mode==Drive){
+                    if(!fresh(now(),stamp)||(useSolver&&published!=0&&
+                       (!fresh(now(),published)||activeGeneration!=rackBus().generation))){
+                        demand=0;mode=Free;feel={};++epoch;
+                    }else level=demand;
                 }
             }
-            int level=mode==Drive?demand.load():0;
             if(!level){
                 if(slot&&!release(g,slot))fault="Effect cleanup failed";
                 slot=0;
@@ -147,9 +191,11 @@ struct Feedback {
                 if(id<=0){fault="Effect download failed";break;}
                 if(slot && id!=slot){release(g,id);fault="Unexpected effect slot";break;}
                 slot=id;
-                if(mode==Drive && now()-stamp.load()<=.05){
+                downloaded=now();
+                if(mode==Drive&&epoch==token&&fresh(now(),stamp)&&
+                   (!activeGeneration||(activeGeneration==rackBus().generation&&fresh(now(),published)))){
                     if(g920_ff_play(g,slot))fault="Effect playback failed";
-                    else ++sent;
+                    else {++sent;played=now();}
                 }
             }
             std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.,t+.005-now())));
@@ -157,13 +203,14 @@ struct Feedback {
         if(slot&&!release(g,slot))fault="Effect cleanup failed";
         if(fault){
             fprintf(stderr,"G920: %s (%s)\n",fault,g920_error(g));
-            mode=Failed;
+            demand=0;mode=Failed;
         }
     }
     static bool release(g920* g,int slot){
         int stopped=g920_ff_stop(g,slot);
         return !g920_ff_destroy(g,slot)&&!stopped;
     }
+#ifdef SCHOOL_MOCK
     void drive(float steer,float kmh,float dt,const FrontAxle& axle){
         Mode m=mode.load();
         if(m!=Free&&m!=Drive)return;
@@ -177,5 +224,6 @@ struct Feedback {
         stamp=now();
         Mode expected=Free;mode.compare_exchange_strong(expected,Drive);
     }
+#endif
 };
 }

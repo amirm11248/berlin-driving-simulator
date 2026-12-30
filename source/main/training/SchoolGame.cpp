@@ -1,5 +1,6 @@
 #include "SchoolGame.h"
 #include "Wheel.h"
+#include "Vehicle.h"
 #include "Driving.h"
 #include "Practice.h"
 #include "Surface.h"
@@ -34,6 +35,9 @@ namespace School {
 static const bool replay=std::getenv("SCHULE_TEST")!=nullptr;
 static Wheel wheel;
 static Feedback feedback;
+static int killChord=1;
+static bool diagnostics=false;
+static void emergencyStop(){feedback.stop();feedback.enabled=false;}
 static Stream keys;
 static Selector selector;
 static int routeCount=0;
@@ -101,6 +105,7 @@ static void pause(){
     keys.flush();wheel.input.flush();selector={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
+    rackBus().reset(-1);
     streetAudio().close();cabin.close();nearby().count=0;pause();active=false;
     for(auto& m:mirrors)if(m.camera)m.destroy(App::GetGfxScene()->GetSceneManager());
 }
@@ -140,6 +145,7 @@ static void park(ActorPtr a){
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
+    rackBus().reset(actor);
     pause();keys.disconnect();
     routeCount=0;
     int ver,n;
@@ -317,7 +323,12 @@ static void shift(ActorPtr a,int request,Controls at,double time){
     if(e->getGear()!=target){warning="Gear not engaged";until=time+1.6;}
 }
 bool drive(ActorPtr a,float frame){
-    if(!std::getenv("FAHRSCHULE") || (a->ar_filename!="linde.truck" && (a->ar_filename!="accord.truck"||a->getNodeCount()<228)) || !a->ar_engine || a->getNodeCount()<28)return false;
+    if(!std::getenv("FAHRSCHULE")||!a->ar_engine)return false;
+    auto spec=vehicle(a->ar_filename);
+    if(!spec.supported(a->getNodeCount(),a->ar_num_wheels)){
+        if(active&&a==App::GetGameContext()->GetPlayerActor())suspend();
+        return false;
+    }
     auto e=a->ar_engine;
     if(a!=App::GetGameContext()->GetPlayerActor()){
         a->ar_brake=1;e->autoSetAcc(0);e->setManualClutch(1);e->SetStarterInput(false);
@@ -361,6 +372,9 @@ bool drive(ActorPtr a,float frame){
         cal.left=0;cal.right=65535;
         c.steer=cal.apply(wheel.input.raw).steer;
     }
+    if(direct&&(App::GetInputEngine()->isKeyDown(OIS::KC_F8)||s.kill)){
+        emergencyStop();s.kill=false;
+    }
     if(c.buttons&Menu)pause();
     for(int i=0;i<s.count;i++){
         auto edge=s.edges[i];
@@ -381,9 +395,7 @@ bool drive(ActorPtr a,float frame){
         }
     }
     s.count=0;
-    if(direct && App::GetInputEngine()->isKeyDown(OIS::KC_F8)){
-        feedback.stop();feedback.enabled=false;
-    }
+
     static bool heldM=false;
     bool pressedM=App::GetInputEngine()->isKeyDown(OIS::KC_M);
     if(direct && pressedM && !heldM){
@@ -408,10 +420,24 @@ bool drive(ActorPtr a,float frame){
                     fprintf(stderr,"RELIEF,%.4f,%d,%.4f,%.4f,%.6f,%.4f\n",time-startTime,i,hub.x,hub.z,relief(hub.x,hub.z),i==ri?axle.rightRise:axle.leftRise);
                 }
             }
-            if(!replay)feedback.submit(c.steer,speed,dt,axle);
-            else if(axle.valid()&&dt>0){
+            if(!replay&&feedback.enabled&&feedback.mode!=Feedback::Off)
+                feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq);
+            else if(replay&&axle.valid()&&dt>0){
                 static SteeringFeel preview;
-                int level=preview.update(c.steer,speed,dt,feedback.gain,feedback.damping,feedback.detail,axle);
+                static uint64_t generation=0;
+                int level=preview.level;
+                while(true){
+                    auto window=rackBus().pop();
+                    if(!window.serial)break;
+                    if(generation!=window.generation){preview={};preview.previous=window.steer;generation=window.generation;}
+                    axle=axleFrom(window);
+                    level=replayWindow(preview,window,NAN,feedback.gain,feedback.damping,feedback.detail,feedback.physical);
+                    if(std::getenv("SCHULE_FIXTURE"))
+                        fprintf(stderr,"WINDOW,%llu,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%d\n",
+                            (unsigned long long)window.tick,window.published,window.speed,window.rack,
+                            window.left.slipAngle(),window.right.slipAngle(),preview.rackChannel,
+                            preview.roadChannel,preview.dampingChannel,level,preview.clipped,preview.limited);
+                }
                 fprintf(stderr,"RACK,%.4f,%.2f,%.3f,%.4f,%.3f,%.3f,%.3f,%.3f,%d,%.4f\n",time-startTime,speed,c.steer,axle.rack,axle.rightLoad,axle.leftLoad,axle.rightRise,axle.leftRise,level,preview.road);
             }
         }
@@ -694,7 +720,10 @@ static void setup(){
             ImGui::TextUnformatted("Logitech G920");
             ImGui::SameLine();
             if(ImGui::Button("Use keyboard")){pause();direct=false;feedback.close();}
-            ImGui::Checkbox("Force feedback",&feedback.enabled);
+            if(ImGui::Checkbox("Force feedback",&feedback.enabled)&&!feedback.enabled)feedback.close();
+            ImGui::Combo("Wheel emergency stop",&killChord,"F8 only\0Both paddles\0Both indicators\0");
+            s.killMask=killChord==1?(Up|Down):killChord==2?(Left|Right):0;
+            ImGui::Checkbox("Wheel diagnostics",&diagnostics);
             if(feedback.enabled){
                 ImGui::SameLine();
                 ImGui::TextDisabled("F8 to stop");
@@ -702,14 +731,18 @@ static void setup(){
                 if(ImGui::SliderFloat("Strength",&percent,0,75,"%.0f%%"))feedback.gain=clamp(percent,0,75)*.01f;
                 ImGui::SliderFloat("Road texture",&feedback.detail,0,.5);
                 ImGui::SliderFloat("Damping",&feedback.damping,0,.6);
-                if(feedback.mode==Feedback::Failed && ImGui::Button("Reconnect force feedback"))feedback.open(wheel.device);
+                ImGui::Checkbox("Experimental mechanical rack",&feedback.physical);
+                if(ImGui::Button("Quiet texture"))feedback.detail=0;
+                if(feedback.mode==Feedback::Off||feedback.mode==Feedback::Failed||feedback.mode==Feedback::Free){
+                    if(ImGui::Button("Arm motor for driving"))feedback.open(wheel.device);
+                }
             }
             if(wheel.calibration.limited)ImGui::Checkbox("Use full 900 degree range",&fullRange);
         }else if(calibrated&&ImGui::Button("Use G920")){
-            direct=true;pause();feedback.open(wheel.device);
+            direct=true;pause();feedback.close();
         }
         if(ImGui::Button("Calibrate wheel")){
-            feedback.open(wheel.device);step=0;draft={};
+            feedback.close();step=0;draft={};
         }
         return;
     }
@@ -717,6 +750,7 @@ static void setup(){
     auto mapping=wheel.calibration;
     if(fullRange){mapping.left=0;mapping.right=65535;}
     Controls sample=mapping.apply(r);
+    ImGui::Text("Raw %d   %d / %d / %d",r.x,r.pedal[0],r.pedal[1],r.pedal[2]);
     ImGui::Text("Steering   %+.0f degrees",(r.x-32768)*900.f/65535.f);
     for(int i=0;i<3;i++){
         ImGui::Text("%-10s",labels[i]);ImGui::SameLine();
@@ -784,7 +818,10 @@ void panel(){
         if(thermal==3&&!replay&&!manualPause)pause();
         if(replay)fprintf(stderr,"POWER thermal=%d fps=%d mirrors=%.1f\n",thermal,App::gfx_fps_limit->getInt(),mirrorRate);
     }
-    if(!replay)wheel.open();
+    if(!replay){
+        wheel.onLoss=emergencyStop;
+        wheel.open();
+    }
     static unsigned generation=0;
     if(generation!=wheel.input.generation){
         generation=wheel.input.generation;
@@ -794,7 +831,7 @@ void panel(){
     }
     if(!replay && wheel.device && wheel.input.seen && knownVersion!=wheel.version){
         loadWheel();
-        if(calibrated){pause();direct=true;feedback.open(wheel.device);}
+        if(calibrated){pause();direct=true;feedback.close();}
     }
     if(pad&&!(replay&&std::getenv("SCHULE_CLEAR")))yard();
     auto scene=App::GetGfxScene()->GetSceneManager();
@@ -848,6 +885,20 @@ void panel(){
         if(showMap&&std::getenv("SCHULE_CITY"))districtMap(bumper(a),forward);
         instruments(filtered,e->getRPM(),e->getGear(),e->isRunning(),a->getParkingBrake(),c);
         auto draw=ImGui::GetForegroundDrawList();
+        if(diagnostics&&direct){
+            static double last=0;
+            static unsigned before=0;
+            static char line[180]={};
+            if(now()-last>.5){
+                double t=now();
+                unsigned n=feedback.sent;
+                snprintf(line,sizeof line,"G920 %d | %.0f PLAY/s | age %.1f ms | lost %llu | clip %.2f%% | slew %u",
+                    int(feedback.mode.load()),(n-before)/(t-last),feedback.published?1000*(t-feedback.published):-1.,
+                    (unsigned long long)rackBus().drops.load(),100.*feedback.clips/std::max(1u,feedback.samples.load()),feedback.limits.load());
+                last=t;before=n;
+            }
+            ImGui::GetForegroundDrawList()->AddText(ImVec2(18,18),0xffffffff,line);
+        }
         if(practice.kind){
             const char* label=practice.running?exerciseNames[practice.kind]:practice.result;
             if(practice.running&&practice.kind==Practice::Stop)label=practice.timer>=practice.delay?"BRAKE NOW":"Reach 30 km/h and wait for the brake cue";

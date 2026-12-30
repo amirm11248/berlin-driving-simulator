@@ -20,6 +20,9 @@
 */
 
 #pragma once
+#ifdef ROR_FAHRSCHULE
+#include "training/Rack.h"
+#endif
 
 #include "AeroEngine.h"
 #include "Application.h"
@@ -773,6 +776,9 @@ private:
         Ogre::Vector3 out_body_forces;
         float         out_hydros_forces;
     } m_force_sensors; //!< Data for ForceFeedback devices
+#ifdef ROR_FAHRSCHULE
+    School::RackWindow m_school_window;
+#endif
 
     struct NetUpdate
     {
