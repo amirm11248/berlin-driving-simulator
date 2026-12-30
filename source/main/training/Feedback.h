@@ -87,6 +87,16 @@ struct Feedback {
     std::atomic<Mode> mode{Off};
     std::atomic<double> stamp{0};
     std::atomic<int> demand{0};
+    std::atomic<float> rackValue{0},roadValue{0},dampingValue{0};
+    std::atomic<unsigned> age[52]{};
+    unsigned age95()const{
+        unsigned total=samples.load(),count=0;
+        for(unsigned i=0;i<52;i++){
+            count+=age[i];
+            if(count>=.95*total)return i;
+        }
+        return 51;
+    }
     std::atomic<unsigned> sent{0};
     std::thread worker;
     SteeringFeel feel;
@@ -97,14 +107,14 @@ struct Feedback {
     std::atomic<double> published{0},reportStamp{0},consumed{0},downloaded{0},played{0};
     std::atomic<unsigned> samples{0},clips{0},limits{0},missed{0},inputSeq{0};
     float velocity=0;
-    void submit(float steer,float speed,float dt,const FrontAxle& axle,float rate,double report,unsigned seq){
+    void submit(float steer,float speed,float dt,const FrontAxle& axle,float rate,double report,unsigned seq,bool fullStrength=false){
         if(!enabled||gain<=0||!axle.valid()||!std::isfinite(steer+speed+gain+damping+detail+rate)
            ||!(dt>0&&dt<=.05f)){stop();return;}
         std::lock_guard<std::mutex> guard(inputLock);
         if(mode!=Free&&mode!=Drive)return;
         if(mode==Free){feel={};feel.previous=steer;published=0;demand=0;}
         velocity=rate;reportStamp=report;inputSeq=seq;
-        config={gain,damping,detail,physical};
+        config={std::min(gain,fullStrength?.75f:.05f),damping,detail,physical};
         useSolver=true;stamp=now();
         Mode expected=Free;mode.compare_exchange_strong(expected,Drive);
     }
@@ -151,9 +161,12 @@ struct Feedback {
         int slot=0;
         uint64_t activeGeneration=0;
         double previousWrite=0;
+        int previousLevel=0;
+        uint64_t previousToken=0;
         while(!fault && mode!=Off){
             double t=now();
             if(previousWrite&&t-previousWrite>.010)missed+=unsigned((t-previousWrite)/.005)-1;
+            double writeDt=previousWrite?std::min(.01,t-previousWrite):.005;
             previousWrite=t;
             uint64_t token=0;
             int level=0;
@@ -172,6 +185,8 @@ struct Feedback {
                         consumed=now();published=s.published;
                         float rate=fresh(now(),reportStamp)?velocity:0;
                         demand=replayWindow(feel,s,rate,config.gain,config.damping,config.detail,config.physical);
+                        ++age[std::min(51u,unsigned(1000*(consumed.load()-s.published)))];
+                        rackValue=feel.rackChannel;roadValue=feel.roadChannel;dampingValue=feel.dampingChannel;
                         if(tracing())tracer().push({"window",consumed.load(),{double(s.actor),double(s.generation),
                             double(s.serial),double(s.tick),s.published,reportStamp.load(),double(inputSeq.load()),
                             double(demand.load()),double(missed.load()),double(rackBus().drops.load())}});
@@ -182,10 +197,19 @@ struct Feedback {
                     if(!fresh(now(),stamp)||(useSolver&&published!=0&&
                        (!fresh(now(),published)||activeGeneration!=rackBus().generation))){
                         demand=0;mode=Free;feel={};++epoch;
-                    }else level=demand;
+                    }else{
+                        level=demand;
+                        if(useSolver&&level){
+                            if(previousToken!=token)previousLevel=0;
+                            int step=std::max(1,int(5400*writeDt*std::max(1.f,config.gain/.05f)));
+                            level=std::max(previousLevel-step,std::min(previousLevel+step,level));
+                        }
+                    }
                 }
             }
+            previousToken=token;
             if(!level){
+                previousLevel=0;
                 if(slot&&!release(g,slot))fault="Effect cleanup failed";
                 slot=0;
             }else{
@@ -201,12 +225,13 @@ struct Feedback {
                    (!activeGeneration||(activeGeneration==rackBus().generation&&fresh(now(),published)))){
                     if(g920_ff_play(g,slot))fault="Effect playback failed";
                     else {
-                        ++sent;played=now();
+                        previousLevel=level;++sent;played=now();
                         if(tracing())tracer().push({"play",played.load(),{downloaded.load(),double(level),double(token)}});
                     }
                 }
             }
-            std::this_thread::sleep_for(std::chrono::duration<double>(std::max(0.,t+.005-now())));
+            // Do not immediately catch up after a blocked transfer.
+            std::this_thread::sleep_for(std::chrono::duration<double>(std::max(.0005,t+.005-now())));
         }
         if(slot&&!release(g,slot))fault="Effect cleanup failed";
         if(fault){

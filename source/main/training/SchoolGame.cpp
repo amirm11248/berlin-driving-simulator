@@ -41,8 +41,8 @@ static Wheel wheel;
 static Feedback feedback;
 static bool motorArmed=false;
 static int killChord=1;
-static bool diagnostics=false;
-static void emergencyStop(){motorArmed=false;feedback.stop();feedback.enabled=false;}
+static bool diagnostics=false,fullStrength=false;
+static void emergencyStop(){fullStrength=false;motorArmed=false;feedback.stop();feedback.enabled=false;}
 void shutdown(){motorArmed=false;feedback.close();}
 static Stream keys;
 static Selector selector;
@@ -480,7 +480,7 @@ bool drive(ActorPtr a,float frame){
                 }
             }
             if(!replay&&motorArmed&&feedback.enabled&&feedback.mode!=Feedback::Off)
-                feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq);
+                feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq,fullStrength);
             else if(replay&&axle.valid()&&dt>0){
                 static SteeringFeel preview;
                 static uint64_t generation=0;
@@ -858,6 +858,7 @@ static void setup(){
                 ImGui::TextDisabled("F8 to stop");
                 float percent=feedback.gain*100;
                 if(ImGui::SliderFloat("Strength",&percent,0,75,"%.0f%%"))feedback.gain=clamp(percent,0,75)*.01f;
+                ImGui::Checkbox("Allow selected strength above 5% this session",&fullStrength);
                 ImGui::SliderFloat("Road texture",&feedback.detail,0,.5);
                 ImGui::SliderFloat("Damping",&feedback.damping,0,.6);
                 ImGui::Checkbox("Experimental mechanical rack",&feedback.physical);
@@ -1028,9 +1029,9 @@ void panel(){
             if(now()-last>.5){
                 double t=now();
                 unsigned n=feedback.sent;
-                snprintf(line,sizeof line,"G920 %d | %.0f PLAY/s | age %.1f ms | lost %llu | clip %.2f%% | slew %u",
+                snprintf(line,sizeof line,"G920 %d | %.0f PLAY/s | age %.1f ms | lost %llu | clip %.2f%% | slew %u | p95 %u ms | rack %+.2f road %+.2f drag %+.2f",
                     int(feedback.mode.load()),(n-before)/(t-last),feedback.published?1000*(t-feedback.published):-1.,
-                    (unsigned long long)rackBus().drops.load(),100.*feedback.clips/std::max(1u,feedback.samples.load()),feedback.limits.load());
+                    (unsigned long long)rackBus().drops.load(),100.*feedback.clips/std::max(1u,feedback.samples.load()),feedback.limits.load(),feedback.age95(),feedback.rackValue.load(),feedback.roadValue.load(),feedback.dampingValue.load());
                 last=t;before=n;
             }
             ImGui::GetForegroundDrawList()->AddText(ImVec2(18,18),0xffffffff,line);
