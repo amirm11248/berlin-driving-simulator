@@ -174,5 +174,21 @@
   "response": {
     "mode": "encounter",
     "encounter": "response"
+  },
+  "accord-left": {
+    "mode": "circle-left",
+    "pad": "accord"
+  },
+  "accord-right": {
+    "mode": "circle",
+    "pad": "accord"
+  },
+  "compact-left": {
+    "mode": "circle-left",
+    "pad": "compact"
+  },
+  "compact-right": {
+    "mode": "circle",
+    "pad": "compact"
   }
 }

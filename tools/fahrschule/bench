@@ -2,6 +2,8 @@
 """Collect native game traces in the automation home. No HID access."""
 import resource, argparse, json, os, platform, subprocess, sys, re, math
 from pathlib import Path
+sys.dont_write_bytecode=True
+import geometry
 here = Path(__file__).resolve().parent
 fixtures = json.loads((here/'fixtures-v1.json').read_text())
 out = here.parents[2]/'.build'/'bench'
@@ -71,6 +73,7 @@ def braking(rows,shaft,kmh):
         heading_deg=math.degrees(math.atan2(a[12]*b[14]-a[14]*b[12],a[12]*b[12]+a[14]*b[14])),
         decel_mps2=[(r[4]-s[4])/3.6/(s[0]-r[0]) for r,s in zip(rows[start:finish],rows[start+1:finish+1]) if s[0]>r[0]])
 if a.self_test:
+    geometry.self_test()
     rows=[[i/30,i/30,i/5,0,20,i//30,0,0,0] for i in range(301)]
     assert summarize(rows,30,10,4)['valid'] and not summarize(rows,30,10,11)['valid']
     assert all(summarize(rows,30,10,4)['loop_targets'].values())
@@ -150,6 +153,7 @@ display=None
 encounter=None
 damage=0
 windows=[]
+wheels=[]
 with log.open(errors='replace') as stream:
     for line in stream:
         if line.startswith('ENCOUNTER,'):
@@ -158,12 +162,14 @@ with log.open(errors='replace') as stream:
         if line.startswith('DISPLAY,'):
             display=list(map(float,line.split(',')[1:]))
         if line.startswith('MECH,'):damage=max(damage,int(line.split(',')[2]))
+        if line.startswith('WHEEL,'):wheels.append(list(map(float,line.split(',')[1:])))
         if line.startswith('WINDOW,'):windows.append(list(map(float,line.split(',')[1:])))
         if line.startswith('REGION,'):
             _,name,stamp,value,*_=line.split(',')
             if name not in ('input','window','play'):
                 regions.setdefault(name,[]).append(float(value))
         if line.startswith('TRACE_DROPS,'):report['dropped']=int(line.split(',')[1])
+if 'pad' in f:report['geometry']=geometry.analyse(wheels,f['mode'] in ('circle','circle-left'))
 if 'encounter' in f:
     if not encounter:sys.exit('Missing encounter result')
     report['encounter']=encounter

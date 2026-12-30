@@ -376,6 +376,10 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         else if(t>5)v.clutch=clamp(.65f-speed*.1f);
         return v;
     }
+    if(!std::strcmp(mode,"circle-left")){
+        if(t>3)v.steer=-1;
+        return v;
+    }
     if(!std::strcmp(mode,"circle")||!std::strcmp(mode,"skid")||!std::strcmp(mode,"stop50")){
         bool circle=!std::strcmp(mode,"circle"), skid=!std::strcmp(mode,"skid");
         if(circle){if(t>3)v.steer=1;return v;}
@@ -739,6 +743,40 @@ bool drive(ActorPtr a,float frame){
             auto hub=[&](int i){return a->ar_wheels[i].wh_axis_node_0->AbsPosition;};
             float radius=std::abs(speed/3.6f)/std::max(.01f,std::abs(state.yaw));
             fprintf(stderr,"PATH,%.3f,%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f\n",time-startTime,speed,state.yaw,radius,speed*state.yaw/35.316f,hub(0).x,hub(0).z,hub(1).x,hub(1).z,a->ar_hydro_dir_state);
+            if(std::getenv("SCHULE_SECONDS")&&std::getenv("SCHULE_PAD")){
+                const auto midpoint=[&](int i){
+                    const auto& w=a->ar_wheels[i];
+                    return w.wh_axis_node_0->AbsPosition.midPoint(w.wh_axis_node_1->AbsPosition);
+                };
+                const float mass=a->getTotalMass(false);
+                Vector3 centre=Vector3::ZERO;
+                for(int j=0;j<a->getNodeCount();j++)centre+=a->ar_nodes[j].AbsPosition*a->ar_nodes[j].mass;
+                if(mass>0)centre/=mass;
+                for(int axle:{0,2}){
+                    int ri=(midpoint(axle)-midpoint(axle+1)).dotProduct(right)>0?axle:axle+1;
+                    for(int side:{0,1}){
+                        int i=side?2*axle+1-ri:ri;
+                        const auto& w=a->ar_wheels[i];
+                        auto point=midpoint(i);
+                        auto axis=(w.wh_axis_node_0->AbsPosition-w.wh_axis_node_1->AbsPosition).normalisedCopy();
+                        if(axis.dotProduct(right)<0)axis=-axis;
+                        auto rolling=Vector3::UNIT_Y.crossProduct(axis).normalisedCopy();
+                        auto velocity=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
+                        float speedAlong=velocity.dotProduct(rolling);
+                        float slip=(w.wh_speed-speedAlong)/std::hypot(speedAlong,.5f);
+                        float support=0;
+                        for(int j=0;j<w.wh_num_nodes;j++){
+                            auto n=w.wh_nodes[j];
+                            if(n->nd_has_ground_contact||n->nd_has_mesh_contact)support-=n->nd_last_collision_force.y;
+                        }
+                        fprintf(stderr,"WHEEL,%.4f,%d,%.5f,%.5f,%.5f,%.2f,%.4f,%.4f,%.5f,%.4f,%.4f,%.4f,%.3f,%.5f,%.3f,%.4f\n",
+                            time-startTime,axle+side,point.x,point.y,point.z,support,
+                            std::atan2(rolling.dotProduct(right),rolling.dotProduct(f))/Optics::rad,
+                            std::asin(clamp(axis.y,-1,1))*(side?-1:1)/Optics::rad,point.y-centre.y,
+                            w.wh_alb_coef,w.wh_tc_coef,w.wh_speed,mass,slip,c.brake,a->ar_hydro_dir_state);
+                    }
+                }
+            }
             int broken=0;float strain=0;
             for(int i=0;i<a->ar_num_beams;i++){
                 auto& b=a->ar_beams[i];broken+=b.bm_broken;
