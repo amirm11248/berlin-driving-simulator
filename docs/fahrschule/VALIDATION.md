@@ -20,7 +20,7 @@ Outputs are sibling files under `../.build/validation/{portable,mac}.json` with 
 
 ## Tested state and evidence
 
-Base `0126045fbef884d342d2da03f3b48ec340f07ed2` on local branch work. Tested implementation `d6c670f8bfae57d5aa6623e275b404f61701feb0`. Linux x86_64 Debian GCC 14.2, C++17, pthread, Wall, Wextra, Werror, SCHOOL_MOCK. District uses O2 and a minimal headless vector implementation. No Apple SDK, physical G920, M1, calibrated force transducer or driver panel here.
+Base `0126045fbef884d342d2da03f3b48ec340f07ed2` on local branch work. Tested implementation `efb6310780a8b7ae27383873c839b9234d7f4f99`. Linux x86_64 Debian GCC 14.2, C++17, pthread, Wall, Wextra, Werror, SCHOOL_MOCK. District uses O2 and a minimal headless vector implementation. No Apple SDK, physical G920, M1, calibrated force transducer or driver panel here.
 
 | Check | Earlier result | Current result and evidence |
 |---|---|---|
