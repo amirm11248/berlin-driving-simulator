@@ -1,7 +1,15 @@
+#include "Vehicle.h"
 #include "Clutch.h"
 #include <cassert>
 #include <cstdio>
 int main(){
+    using namespace School;
+    assert(!transmitted(1,NAN,300,4,.02,6,.001));
+    assert(std::abs(heatJ(-100,60,1)-628.31853)<.001);
+    assert(!canHold(1300,.15,brakeCapacity(12000,.02,2000,.31),0,.0005));
+    assert(canHold(1300,.15,brakeCapacity(12000,.9,2000,.31),0,.0005));
+    assert(!canHold(1300,.03,0,0,.0005));
+    assert(!canHold(1300,0,5000,.009,.0005));
     constexpr float dt=.0005f,rad=.104719755f,J=.025f/rad,W=2*24*.31f*.31f;
     for(float ratio:{-13.455f,0.f,14.04f,7.995f,2.652f}){
         for(float shaft:{-1200.f,0.f,799.f,800.f,801.f,4000.f}){

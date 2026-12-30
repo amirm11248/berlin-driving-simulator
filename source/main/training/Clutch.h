@@ -5,12 +5,22 @@
 namespace School {
 // All quantities here are referred to the engine shaft. A conservative
 // impulse bound leaves margin for the solver's one-step wheel response.
+struct ClutchCurve {
+    float freeTravel=.12f, coupled=.92f, capacityNm=205;
+    float capacity(float engagement)const{
+        float x=std::max(0.f,std::min(1.f,(engagement-freeTravel)/(coupled-freeTravel)));
+        return capacityNm*x*x*(3-2*x);
+    }
+};
+inline double heatJ(float torque,float slipRPM,float dt){
+    return dt>0&&std::isfinite(torque+slipRPM+dt)?std::abs(double(torque)*slipRPM)*.10471975511966*dt:0;
+}
 inline float transmitted(float engagement,float engineRPM,float inputRPM,
-                         float ratio,float inertiaPerRPM,float wheelInertia,float dt){
-    if(engagement<=.12f||ratio==0||dt<=0||wheelInertia<=0||inertiaPerRPM<=0)return 0;
+                         float ratio,float inertiaPerRPM,float wheelInertia,float dt,ClutchCurve curve={}){
+    if(!std::isfinite(engagement+engineRPM+inputRPM+ratio+inertiaPerRPM+wheelInertia+dt))return 0;
+    if(engagement<=curve.freeTravel||ratio==0||dt<=0||wheelInertia<=0||inertiaPerRPM<=0)return 0;
     constexpr float rpmToRad=.104719755f;
-    float x=std::min(1.f,(engagement-.12f)/.8f);
-    float capacity=205*x*x*(3-2*x);
+    float capacity=curve.capacity(engagement);
     float slip=(engineRPM-inputRPM)*rpmToRad;
     float invInertia=rpmToRad/inertiaPerRPM+ratio*ratio/wheelInertia;
     float match=.15f*slip/(dt*invInertia);

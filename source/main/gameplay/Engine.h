@@ -44,6 +44,10 @@ class Engine : public RefCountingObject<Engine>
     friend class Actor; // For `get/setSimAttribute()`
 
 public:
+#ifdef ROR_FAHRSCHULE
+    double trainingClutchJ=0;
+    float trainingSlipSeconds=0, trainingTorqueNm=0;
+#endif
 
     Engine(float min_rpm, float max_rpm, float torque, float reverse_gear, float neutral_gear, std::vector<float> gears, float dratio, ActorPtr actor);
     ~Engine();

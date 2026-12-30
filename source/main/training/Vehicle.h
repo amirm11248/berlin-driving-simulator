@@ -12,3 +12,14 @@ inline Vehicle vehicle(const std::string& filename){
     return {};
 }
 }
+
+#include <algorithm>
+#include <cmath>
+namespace School {
+inline float brakeCapacity(float normal,float friction,float torque,float radius){
+    return radius>0&&normal>0&&friction>0&&torque>0?std::min(normal*friction,torque/radius):0;
+}
+inline bool canHold(float mass,float sine,float available,float drift,float dt){
+    return mass>0&&dt>0&&available>0&&mass*(9.81f*std::abs(sine)+drift/dt)<=available;
+}
+}

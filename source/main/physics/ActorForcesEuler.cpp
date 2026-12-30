@@ -438,13 +438,13 @@ void Actor::CalcWheels(bool doUpdate, int num_steps)
 
 #ifdef ROR_FAHRSCHULE
     static const bool driving = std::getenv("FAHRSCHULE") != nullptr;
-    auto* aid = driving && ar_filename == "accord.truck" && ar_num_nodes >= 228 && ar_num_wheels == 4 ? &School::assist() : nullptr;
+    auto* aid = driving && School::rackBus().owner==getInstanceId() && ar_filename == "accord.truck" && School::vehicle(ar_filename).supported(ar_num_nodes,ar_num_wheels) ? &School::assist() : nullptr;
     if (aid)
     {
         const auto forward = GetCameraDir();
         const auto lateral = forward.crossProduct(Vector3::UNIT_Y);
         const auto front = (ar_nodes[90].Velocity + ar_nodes[91].Velocity) * .5f;
-        const auto rear = (ar_nodes[103].Velocity + ar_nodes[104].Velocity) * .5f;
+        const auto rear = (ar_nodes[103].Velocity + ar_nodes[102].Velocity) * .5f;
         aid->update(PHYSICS_DT, forward.dotProduct(rear), ar_hydro_dir_state, (front-rear).dotProduct(lateral)/2.6f);
     }
 #endif
@@ -1724,7 +1724,8 @@ void Actor::CalcNodes()
     // Suppress sub-centimetre-per-second creep from tyre contact jitter.
     // Remove tiny rigid-body drift while keeping suspension and wheel motion.
     static const bool school = std::getenv("FAHRSCHULE") != nullptr;
-    if (school && (ar_brake >= .2f || ar_parking_brake) && ar_filename == "accord.truck"
+    if (school && School::rackBus().owner==getInstanceId() && ar_num_wheels==4
+        && (ar_brake >= .2f || ar_parking_brake) && ar_filename == "accord.truck"
         && ar_engine && (!ar_engine->getGear() || ar_engine->getClutch() < .1f || !ar_engine->isRunning())
         && std::abs(ar_wheel_speed) < .05f)
     {
@@ -1739,8 +1740,26 @@ void Actor::CalcNodes()
             momentum += node.Velocity * node.mass;
             mass += node.mass;
         }
+        float available=0;
+        Vector3 reaction=Vector3::ZERO;
+        for(int i=0;i<4;i++){
+            const auto& w=ar_wheels[i];
+            if(w.wh_is_detached||w.wh_braking==WheelBraking::NONE)continue;
+            float grip=0;
+            for(int j=0;j<w.wh_num_nodes;j++){
+                auto n=w.wh_nodes[j];
+                if(!n->nd_has_ground_contact||!n->nd_last_collision_gm)continue;
+                reaction-=n->nd_last_collision_force;
+                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms;
+            }
+            float torque=ar_brake_force*ar_brake;
+            if(ar_parking_brake&&w.wh_braking!=WheelBraking::FOOT_ONLY)torque+=m_handbrake_force;
+            available+=School::brakeCapacity(grip,1,torque,w.wh_radius);
+        }
+        reaction.normalise();
         momentum.y = 0;
-        if (contacts >= 3 && mass > 0 && momentum.squaredLength() < .0001f * mass * mass)
+        if (contacts >= 3 && reaction.y>0 && mass>0 &&
+            School::canHold(mass,std::hypot(reaction.x,reaction.z),available,momentum.length()/mass,PHYSICS_DT) && mass > 0 && momentum.squaredLength() < .0001f * mass * mass)
         {
             const auto creep = momentum / mass;
             centre /= mass;
