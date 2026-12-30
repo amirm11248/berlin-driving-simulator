@@ -8,14 +8,17 @@ namespace School {
 inline double monotonic(){
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-// The contact solver exports normal reaction only. No tangential force,
-// material ID, or moving-ground velocity is inferred from that vector.
+// Tangential components use the collision force increment. Normal load
+// uses the solver reaction. Velocities assume stationary terrain.
 struct Contact {
     float normal=0, rise=0, lateral=0, longitudinal=0, rolling=0, nodes=0;
+    float lateralN=0,longitudinalN=0,camberRad=0,relativeRise=0;
     float slipAngle()const{return std::atan2(lateral,std::hypot(longitudinal,.5f));}
     float slipRatio()const{return (rolling-longitudinal)/std::hypot(longitudinal,.5f);}
-    bool valid()const{return std::isfinite(normal+rise+lateral+longitudinal+rolling+nodes);}
+    bool valid()const{return std::isfinite(normal+rise+lateral+longitudinal+rolling+nodes+lateralN+longitudinalN+camberRad+relativeRise);}
     void add(const Contact& b,float k){
+        lateralN+=b.lateralN*k;longitudinalN+=b.longitudinalN*k;
+        camberRad+=b.camberRad*k;relativeRise+=b.relativeRise*k;
         normal+=b.normal*k;rise+=b.rise*k;lateral+=b.lateral*k;
         longitudinal+=b.longitudinal*k;rolling+=b.rolling*k;nodes+=b.nodes*k;
     }

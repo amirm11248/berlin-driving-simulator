@@ -514,11 +514,18 @@ bool drive(ActorPtr a,float frame){
                     if(generation!=window.generation){preview={};preview.previous=window.steer;generation=window.generation;}
                     axle=axleFrom(window);
                     level=replayWindow(preview,window,NAN,feedback.gain,feedback.damping,feedback.detail,feedback.physical);
-                    if(std::getenv("SCHULE_FIXTURE"))
+                    if(std::getenv("SCHULE_FIXTURE")||std::getenv("SCHULE_SWEEP")){
+                        for(auto contact:{&window.left,&window.right}){
+                            fprintf(stderr,"CONTACT,%llu,%d,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.4f,%.4f\n",
+                                (unsigned long long)window.tick,contact==&window.right,contact->normal,contact->longitudinalN,
+                                contact->lateralN,contact->camberRad,contact->relativeRise,contact->rise,
+                                contact->slipAngle(),contact->slipRatio(),p.x,p.z);
+                        }
                         fprintf(stderr,"WINDOW,%llu,%.6f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%d,%d,%d\n",
                             (unsigned long long)window.tick,window.published,window.speed,window.rack,
                             window.left.slipAngle(),window.right.slipAngle(),preview.rackChannel,
                             preview.roadChannel,preview.dampingChannel,level,preview.clipped,preview.limited);
+                    }
                 }
                 fprintf(stderr,"RACK,%.4f,%.2f,%.3f,%.4f,%.3f,%.3f,%.3f,%.3f,%d,%.4f\n",time-startTime,speed,c.steer,axle.rack,axle.rightLoad,axle.leftLoad,axle.rightRise,axle.leftRise,level,preview.road);
             }

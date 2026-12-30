@@ -187,7 +187,13 @@ void Actor::CalcForceFeedback(bool doUpdate)
                 auto longitudinal=normal.crossProduct(axle).normalisedCopy();
                 auto v=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
                 c.rise=v.dotProduct(normal);
-                c.lateral=v.dotProduct(longitudinal.crossProduct(normal));
+                auto lateral=longitudinal.crossProduct(normal);
+                c.lateral=v.dotProduct(lateral);
+                c.lateralN=m_school_reaction[i].dotProduct(lateral);
+                c.longitudinalN=m_school_reaction[i].dotProduct(longitudinal);
+                c.camberRad=std::asin(std::max(-1.f,std::min(1.f,axle.normalisedCopy().dotProduct(normal))));
+                auto body=(ar_nodes[0].Velocity+ar_nodes[1].Velocity)*.5f;
+                c.relativeRise=(v-body).dotProduct(normal);
                 c.longitudinal=v.dotProduct(longitudinal);
                 c.rolling=w.wh_speed;
                 sample.speed+=.5f*v.dotProduct(forward);
@@ -1798,16 +1804,34 @@ void Actor::CalcNodes()
     }
 #endif
 
+#ifdef ROR_FAHRSCHULE
+    const bool capture=school&&School::rackBus().owner==getInstanceId()&&ar_num_wheels==4;
+    if(capture){
+        m_school_reaction[0]=m_school_reaction[1]=Vector3::ZERO;
+        if(!m_school_indexed){
+            for(int w=0;w<2;w++)for(int j=0;j<ar_wheels[w].wh_num_nodes;j++){
+                auto index=ar_wheels[w].wh_nodes[j]-&ar_nodes[0];
+                if(index>=0&&index<512)m_school_tyre[index]=w+1;
+            }
+            m_school_indexed=true;
+        }
+    }
+#endif
     for (NodeNum_t i = 0; i < ar_num_nodes; i++)
     {
         // COLLISION
         if (!ar_nodes[i].nd_no_ground_contact)
         {
             Vector3 oripos = ar_nodes[i].AbsPosition;
+#ifdef ROR_FAHRSCHULE
+            const auto priorForce=ar_nodes[i].Forces;
+#endif
             bool contacted = App::GetGameContext()->GetTerrain()->GetCollisions()->groundCollision(&ar_nodes[i], PHYSICS_DT);
             bool objectHit = App::GetGameContext()->GetTerrain()->GetCollisions()->nodeCollision(&ar_nodes[i], PHYSICS_DT);
 #ifdef ROR_FAHRSCHULE
-            if(objectHit && ar_filename=="accord.truck") ++School::contacts();
+            if(capture&&(contacted||objectHit)&&i<512&&m_school_tyre[i])
+                m_school_reaction[m_school_tyre[i]-1]+=ar_nodes[i].Forces-priorForce;
+            if(capture&&objectHit)++School::contacts();
 #endif
             contacted = contacted || objectHit;
             ar_nodes[i].nd_has_ground_contact = contacted;

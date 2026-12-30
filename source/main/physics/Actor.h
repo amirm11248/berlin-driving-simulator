@@ -778,6 +778,10 @@ private:
     } m_force_sensors; //!< Data for ForceFeedback devices
 #ifdef ROR_FAHRSCHULE
     School::RackWindow m_school_window;
+    // 0 = not on the front axle, 1/2 = front wheel index plus one.
+    unsigned char m_school_tyre[512]={};
+    bool m_school_indexed=false;
+    Ogre::Vector3 m_school_reaction[2];
 #endif
 
     struct NetUpdate
