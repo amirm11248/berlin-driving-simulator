@@ -49,6 +49,7 @@ for option in ('grid','timing','cells','deadlines','wet','sweep','clutch','downh
     p.add_argument('--'+option,action='store_true')
 p.add_argument('--hold',choices=['foot','park','assist'],default='foot')
 p.add_argument('--kmh',type=int,choices=[10,30,50],default=30)
+p.add_argument('--facades',type=int,choices=[0,185,240],default=0)
 p.add_argument('--compare',nargs=2)
 p.add_argument('--energy-j',type=float,help='External measurement covering this entire drive, joules')
 p.add_argument('--ambient-c',type=float)
@@ -100,6 +101,9 @@ for key in ['pad','fixture','rot','pos','encounter']:
 for key in ('grid','timing','cells','deadlines','wet','sweep','clutch'):
     if getattr(a,key):env['SCHULE_'+key.upper()]='1'
 env['SCHULE_KMH']=str(a.kmh)
+if a.facades:
+    env.update(SCHULE_CELLS='1',SCHULE_FACADES=str(a.facades))
+    a.cells=True
 if a.hold!='foot':env['SCHULE_'+a.hold.upper()]='1'
 if a.downhill:env['SCHULE_ROT']='0'
 if route:
@@ -176,7 +180,7 @@ def capture(*cmd):
     return subprocess.run(cmd,text=True,capture_output=True,cwd=here).stdout.strip()
 report.update(schema=1,commit=capture('git','rev-parse','HEAD'),conditions=dict(
     scenario=a.scenario,fixture=f,hold=a.hold,kmh=a.kmh,wet=a.wet,sweep=a.sweep,downhill=a.downhill,seed=a.seed,cap=a.cap,seconds=seconds,grade=a.grade,
-    ambient_c=a.ambient_c,window_and_mirror_rate=display[:3],
+    facades=a.facades,ambient_c=a.ambient_c,window_and_mirror_rate=display[:3],
     machine=platform.platform(),hardware=capture('sysctl','-n','hw.model','hw.memsize','machdep.cpu.brand_string'),
     display=capture('system_profiler','SPDisplaysDataType'),power=capture('pmset','-g','custom'),
     source=capture('pmset','-g','batt').splitlines()[0]))

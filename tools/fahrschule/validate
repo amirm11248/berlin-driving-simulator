@@ -8,7 +8,7 @@ out=root.parent/'.build'/'validation'
 out.mkdir(parents=True,exist_ok=True)
 parser=argparse.ArgumentParser()
 parser.add_argument('--mac',action='store_true',help='build release and run native Mac tests')
-parser.add_argument('--soak',action='store_true',help='include three 10-minute pairs and a 45-minute run')
+parser.add_argument('--soak',action='store_true',help='include three 10-minute pairs and a 45-minute run at each of 30 and 60 FPS')
 args=parser.parse_args()
 if args.mac and sys.platform!='darwin':sys.exit('Native suite requires macOS')
 if args.soak and not args.mac:sys.exit('Use --mac with --soak')
@@ -65,11 +65,30 @@ if args.mac:
             for i in range(5):
                 bench(f'brake{kmh}-{"wet" if wet else "dry"}-{i}','brake','--kmh',str(kmh),*(['--wet'] if wet else []))
     bench('timed-city','city-active','--minutes','4','--timing')
+    for distance in (0,185,240):
+        bench(f'tiles-{distance}','city-active','--minutes','4','--cells','--facades',str(distance))
     if args.soak:
-        for i in range(3):
-            for label in (('base','candidate') if i%2==0 else ('candidate','base')):
-                bench(label+str(i),'city-active','--minutes','10',*(['--deadlines'] if label=='candidate' else []))
-            run(f'pair{i}','bench','--compare',f'base{i}',f'candidate{i}')
-        bench('soak','city-active','--minutes','45')
+        summary['pacing']={}
+        for cap in (30,60):
+            labels=[]
+            for i in range(3):
+                success=True
+                for flag in (('base','candidate') if i%2==0 else ('candidate','base')):
+                    label=f'{flag}-{cap}-{i}'
+                    success &= bench(label,'city-active','--cap',str(cap),'--minutes','10',
+                                     *(['--deadlines'] if flag=='candidate' else []))
+                    labels.append(label)
+                if success:run(f'pair-{cap}-{i}','bench','--compare',f'base-{cap}-{i}',f'candidate-{cap}-{i}')
+            soak=f'soak-{cap}'
+            bench(soak,'city-active','--cap',str(cap),'--minutes','45')
+            for label in labels+[soak]:
+                # Reject stale reports left by an interrupted launch with the same label.
+                if summary['checks'][label]['exit']:
+                    summary['pacing'][label]=dict(valid=False)
+                    continue
+                metrics=json.loads((out.parent/'bench'/(label+'.json')).read_text())
+                summary['pacing'][label]={key:metrics[key] for key in
+                    ('valid','loop_targets','fps','frame_ms','sim_rate','thermal_s','lost_windows','max_mirror_intervals_s')}
+            report.write_text(json.dumps(summary,indent=2))
 print(report)
 sys.exit(int(any(t['exit'] for t in summary['checks'].values())))

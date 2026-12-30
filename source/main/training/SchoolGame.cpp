@@ -87,7 +87,7 @@ static void graphics(){
     int limit=cap;
     if(powerProfile==1||powerProfile==2)limit=30;
     if(powerProfile==3)limit=60;
-    if(powerProfile!=4&&autoPower&&budget.tier)limit=std::min(limit,30);
+    if(powerProfile!=4&&autoPower&&budget.tier>=3)limit=std::min(limit,30);
     if(manualPause&&!replay)limit=std::min(limit,20);
     if(App::gfx_fps_limit->getInt()!=limit)App::gfx_fps_limit->setVal(limit);
     if(std::getenv("SCHULE_CITY")){
@@ -1089,7 +1089,14 @@ void panel(){
     auto size=ImGui::GetIO().DisplaySize;
     {
     Region trafficRegion("traffic");
-    if(std::getenv("SCHULE_CITY"))city(scene,App::GetGameContext()->GetTerrain(),bumper(a)-forward*2,forward,a->getVelocity(),manualPause?0:std::min(.1f,ImGui::GetIO().DeltaTime),speed,range+18.f);
+    if(std::getenv("SCHULE_CITY")){
+        static const bool fixedTiles=std::getenv("SCHULE_CELLS")!=nullptr;
+        static const int fixedRange=std::getenv("SCHULE_FACADES")?std::atoi(std::getenv("SCHULE_FACADES")):0;
+        int distance=replay?fixedRange:facadeRange(powerProfile,autoPower,budget.tier);
+        city(scene,App::GetGameContext()->GetTerrain(),bumper(a)-forward*2,forward,a->getVelocity(),
+             manualPause?0:std::min(.1f,ImGui::GetIO().DeltaTime),speed,range+18.f,
+             fixedTiles||distance>0||(!replay&&autoPower),distance);
+    }
     }
     if(std::getenv("SCHULE_CITY")&&!manualPause&&!replay){
         // Compare approach and departure headings only at a street junction.
@@ -1222,8 +1229,15 @@ void panel(){
         if(automatic)ImGui::TextUnformatted("Hold brake in N. E / right paddle for D, hold Y for R. X for N.");
         else if(direct)ImGui::Checkbox("H-pattern shifter (replace paddles)",&hPattern);
         if(ImGui::TreeNode("Graphics and power")){
-            ImGui::Combo("M1 profile",&powerProfile,"Manual\0Cool 30\0Balanced 30\0Smooth 60 (experimental)\0Diagnostic\0");
-            ImGui::Checkbox("Auto cap fallback",&autoPower);
+            if(ImGui::Combo("M1 profile",&powerProfile,"Manual\0Cool 30\0Balanced 30\0Smooth 60 (experimental)\0Diagnostic\0"))budget={};
+            if(ImGui::Checkbox("Auto decoration and cap fallback",&autoPower))budget={};
+            if(std::getenv("SCHULE_CITY")){
+                if(!hasFacadeTiles()&&(autoPower||powerProfile==1))
+                    ImGui::TextWrapped("Relaunch after saving to activate distance tiers for facade textures.");
+                int distance=hasFacadeTiles()?facadeRange(powerProfile,autoPower,budget.tier):0;
+                if(distance)ImGui::Text("Upper facade detail from nearby tiles (%d m)",distance);
+                else ImGui::TextDisabled("Full facade detail");
+            }
             ImGui::Text("p95 %.1f ms   thermal %d   cap %d",budget.p95*1000,thermal,App::gfx_fps_limit->getInt());
             ImGui::Combo("Resolution after restart",&resolution,"1024 x 640\0" "1280 x 800\0" "1440 x 900\0" "1680 x 1050\0");
             if(ImGui::RadioButton("Cool 30 FPS",cap==30))cap=30;

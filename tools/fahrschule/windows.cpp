@@ -72,10 +72,24 @@ int main(int argc,char** argv){
     Deadline d;double clockTime=1;
     for(int i=0;i<300;i++)clockTime=d.next(clockTime,clockTime+.012,1./30)+.002;
     assert(std::abs(clockTime-11.002)<1e-6);
-    Budget budget;for(int i=0;i<240;i++)budget.update(.05,30,0);
+    Budget budget;for(int i=0;i<120;i++)budget.update(.05,30,0);
     assert(budget.tier==1);
     for(int i=0;i<2040;i++)budget.update(.033,30,0);
     assert(budget.tier==0);
+    budget.update(.016,60,2);
+    assert(budget.tier==2);
+    for(int i=0;i<240;i++)budget.update(.025,60,2);
+    assert(budget.tier==3);
+    for(int i=0;i<1800;i++)budget.update(.033,30,0);
+    assert(budget.tier==3);
+    for(int i=0;i<120;i++)budget.update(.033,30,0);
+    assert(budget.tier==2);
+    assert(facadeRange(4,true,3)==0&&facadeRange(1,false,0)==185);
+    assert(facadeRange(3,true,1)==240&&facadeRange(2,false,3)==0);
+    assert(showFacade(100,0,285,0,340,8,185,false));
+    assert(!showFacade(100,0,290,0,340,8,185,false));
+    assert(showFacade(100,0,290,0,340,8,185,true));
+    assert(showFacade(100,0,900,0,940,8,0,false));
     auto a=sweep(20),b=sweep(30),c=sweep(60);
     double error=0,energy=0;
     for(size_t i=0;i<a.size();i++){

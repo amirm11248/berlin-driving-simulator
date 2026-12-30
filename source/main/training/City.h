@@ -1,5 +1,6 @@
 #pragma once
 #include "Scenery.h"
+#include "Pacing.h"
 #include <ctime>
 #include "Traffic.h"
 #include "Conflict.h"
@@ -33,8 +34,8 @@ struct District{
     Ogre::ManualObject* detail[5]={};
     Ogre::SceneManager* cells=nullptr;
     Ogre::ManualObject* tiles[5][5][5]={};
-    void start(Ogre::SceneManager* scene){
-        if(std::getenv("SCHULE_CELLS"))cells=scene;
+    void start(Ogre::SceneManager* scene,bool partition){
+        if(partition)cells=scene;
         for(int i=0;i<5;i++){
             std::string name="Block"+std::to_string(i);
             auto pass=surface(name.c_str())->getTechnique(0)->getPass(0);
@@ -393,20 +394,36 @@ inline void drawWalker(const Walker& actor,District& b,int i){
             b.box(hip+swing-y*.83f-V(.1,0,.1),.2,.1,.2,b.dark);
         }
     }
-inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,V heading,V velocity,float dt,float measuredSpeed,float drawDistance){
+inline bool& hasFacadeTiles(){static bool loaded=false;return loaded;}
+inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,V heading,V velocity,
+                 float dt,float measuredSpeed,float drawDistance,bool partition,int facadeDistance){
+    static std::vector<Ogre::ManualObject*> facades;
     static CityTraffic traffic;
     if(!scene->hasManualObject("Kiez")){
         surface("Kiez");
         auto mesh=scene->createManualObject("Kiez");
         mesh->begin("Kiez");
         District district(mesh,land);
-        district.start(scene);
+        facades.clear();
+        hasFacadeTiles()=partition;
+        district.start(scene,partition);
         district.build(scene);
         for(auto part:district.detail)if(part)part->end();
         for(auto& material:district.tiles)for(auto& row:material)for(auto part:row)if(part)part->end();
+        for(int id=0;id<3;id++)for(auto& row:district.tiles[id])for(auto part:row)
+            if(part)facades.push_back(part);
         mesh->end();
         scene->getRootSceneNode()->createChildSceneNode()->attachObject(mesh);
         traffic.reset(player,std::getenv("SCHULE_SEED"));
+    }
+    // Tiles are attached directly at the world origin. Test distance to
+    // the closest edge, so no near facade disappears with the far side.
+    for(auto part:facades){
+        const auto& bounds=part->getBoundingBox();
+        auto lo=bounds.getMinimum(),hi=bounds.getMaximum();
+        bool shown=part->getVisible();
+        bool next=showFacade(player.x,player.z,lo.x,lo.z,hi.x,hi.z,facadeDistance,shown);
+        if(next!=shown)part->setVisible(next);
     }
     Ogre::ManualObject* mesh;
     static bool paused=false;
