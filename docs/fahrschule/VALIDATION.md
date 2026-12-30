@@ -1,5 +1,7 @@
 # Validation record
 
+Current manual branch evidence is in [Manual validation](MANUAL_VALIDATION.md). The following records describe earlier builds.
+
 ## Reproduce
 
 Run from the repository root. Portable checks require Python 3 and a C++17 compiler.

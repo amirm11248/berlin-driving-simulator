@@ -13,6 +13,8 @@ Open **Berlin Free Drive.command** in the repository folder. City launchers star
 | Parking Lot | Reverse into a marked bay and drive out again |
 | Underground Garage | Back into a bay between pillars, then practice a hill start on the exit ramp |
 
+See [Manual driving](MANUAL_REALISM.md) for drivetrain assumptions, weather, event replay and export.
+
 ## Controls
 
 | Action | Keyboard | G920 |
@@ -31,6 +33,9 @@ Open **Berlin Free Drive.command** in the repository folder. City launchers star
 | Shoulder checks | Hold A or D in the cockpit | D-pad left or right |
 | Cockpit and chase view | V | View |
 | Horn | H | H on keyboard |
+| Ignition / hazards | I / Z | Keyboard |
+| Dipped / high / flash | N / K / F | Keyboard |
+| Wipers / wash / demist | W / U / G | Keyboard |
 | Stop force feedback | F8 | F8 on keyboard |
 | Settings | M | Menu |
 
@@ -51,7 +56,7 @@ The three input bars show clutch, brake and accelerator. Start in neutral with t
 | Forward bay | Enter forward and finish with the entire estimated footprint inside the lines. The far row of each surface lot is angled. |
 | Turn around | Check the view and signal. Avoid junctions, the tram corridor, the one-way segment and divided lanes. |
 | Reverse bay | Enter backwards, keep the corners clear of neighbouring spaces and finish inside one bay. |
-| Hill start | Face uphill on the garage ramp. Move over 3 m with at most 30 cm rollback. Try with the parking brake first. Optional Berganfahrhilfe holds briefly. |
+| Hill start | Stop for at least 0.4 s on the ramp with the uphill gear engaged before selecting the exercise. Move over 3 m with at most 30 cm rollback. Try with the parking brake first. Optional Berganfahrhilfe holds briefly. |
 | Emergency stop | Reach 30 km/h on a clear straight. Wait for the cue, then brake fully. The score uses time to first pedal movement and maximum braking. Deceleration is also tracked. |
 
 For a longer drive, select Geführte Fahrt or Prüfungsfahrt in M at Berlin Free Drive. For one task, choose Einzelaufgabe near a suitable location. Stop and open Auswertung und Wiederholung for the timeline. See [training](TRAINING.md).
@@ -62,7 +67,7 @@ The settings menu saves driving preferences on resume in the separate Fahrschule
 
 **G920 setup.** Secure the wheel and close other wheel software first. A saved calibration selects the G920 automatically. Otherwise open M, choose Calibrate wheel and follow the steering and pedal prompts. Stop turning if you feel resistance. Center the wheel and release the pedals before resuming. Arming motor output releases existing effects and can leave the centering spring off until a power cycle.
 
-**Force feedback is disarmed at launch.** Input works without motor output. The saved strength slider alone cannot start the motor. Read [wheel safety and recovery](FFB.md) before any supervised test. Keep power within reach. F8 or the selected wheel emergency chord disarms. The initial command ceiling is 5% even with a higher slider setting. Do not enable stronger commands before physical sign, stop and expiry checks.
+**Force feedback is disarmed at launch.** Input works without motor output. Use Arm feedback on resume in M. The saved strength slider alone cannot start the motor. Read [wheel safety and recovery](FFB.md) before any supervised test. Keep power within reach. F8 or the selected wheel emergency chord disarms. The initial command ceiling is 5% even with a higher slider setting. Do not enable stronger commands before physical sign, stop and expiry checks.
 
 Use **Restore pre-upgrade preferences** in M if a backup exists. **Restore driving defaults** resets driving options and disarms. Neither action restores pedal calibration. See [validation and migration](VALIDATION.md).
 
@@ -111,7 +116,7 @@ The mirror test checks nominal horizontal road coverage against the near and far
 - The G920 accepted short positive and negative commands and returned to idle. At the same gain, simulated front slip reduced motor demand from about 4,350 to 1,600. Movement fell from 50–82 encoder counts to 0–2. The test used the physical wheel with synthetic load and slip inputs.
 - The measured peak hub speeds over the rails, cobbles and pothole were 0.18, 0.09 and 0.19 m/s. Replaying brief samples produced different commands but no measurable movement of the resting wheel. Tactile feedback in the hands remains unverified.
 - Three dry stops took 12.00, 11.97 and 11.93 m. The car sustained no broken beams on the clear pad. A separate garage impact triggered the crash sound and stalled the car.
-- The synthetic gearbox sequence rejected clutchless selection, stalled in third with the brake on, blocked an in-gear restart with the clutch up and restarted after disengagement. Reverse required the brake. The automatic test reached third, braked to rest and kept running.
+- The synthetic gearbox sequence rejected clutchless selection, stalled in third with the brake on, blocked an in-gear restart with the clutch up and restarted after disengagement. That older test used the brake. The current paddle test selects reverse at rest without the service brake. The automatic test reached third, braked to rest and kept running.
 - The traffic simulation sampled 20 green entries, no red entries and no vehicle overlaps with pedestrian centre points. This test ran with a stationary player. The exercises use synthetic positions for scoring tests, including a failed attempt after contact.
 - The audio mixer produced separate measurable outputs for horn, impact, brake, indicator, traffic and tram. The in-game sound engine also reported active engine playback. Actual speaker balance and realism were not rated.
 - Reopening the test profile restored 32% feedback strength, 0.41 texture, 0.16 damping, a 1024 × 640 window, 290 m visibility and 12 FPS mirrors. These were test settings only.

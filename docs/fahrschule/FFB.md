@@ -18,6 +18,6 @@ ActorForcesEuler.cpp accumulates 5 ms windows for the selected actor. Rack.h tag
 
 The driving profile combines mechanical rack load with forward caster return attenuated by lateral slip and differential hub motion. The G920 computes damping from local wheel speed. The symmetric damper reserves a fraction of selected strength based on front contact, damping preference and a parking contribution that fades to zero by 10 km/h. Each damper effect requests 50 ms, with a refresh due 16 ms after playback acknowledgement. The worker omits host velocity damping in this mode. Replay and reference tests still estimate motion resistance in software.
 
-Strength defaults to 50% and can reach 75% after a 1.5 second startup ramp. No physical torque calibration is implied.
+The saved slider defaults to 50% and allows up to 75%. This branch limits live submission to 5% with a 1.5 second startup ramp. No physical torque calibration is implied.
 
 **Portable test.** Worker tests inject a 65 ms transfer delay, resets, stale data and transport errors. The synthetic 20/30/60 sweep measured combined relative RMS 0.000025. The test chart in `../.build/synthetic-windows.svg` uses constructed inputs. The Mac fixture additionally records LINKAGE, CONTACT and WINDOW streams. The work queue, driver transport and wheel have different clocks and latencies. Full end-to-end equivalence, hardware cadence and feel remain pending.

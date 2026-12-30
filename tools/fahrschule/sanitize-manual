@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for name in grade visibility powertrain instructor clutch manual assist roadtest feedback_transport worker; do
+for name in coupled grade visibility powertrain instructor clutch manual assist roadtest feedback_transport worker; do
     flags=address,undefined
     case "$name" in feedback_transport|worker) flags=thread;; esac
     "${CXX:-c++}" -std=c++17 -O1 -g -pthread -Wall -Wextra -Werror -DSCHOOL_MOCK -fsanitize="$flags" -fno-sanitize-recover=all -Itools/fahrschule/headless -Isource/main/training "tools/fahrschule/$name.cpp" -o "$work/$name"
