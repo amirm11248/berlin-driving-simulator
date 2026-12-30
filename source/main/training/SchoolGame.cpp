@@ -1,6 +1,7 @@
 #include "SchoolGame.h"
 #include "Wheel.h"
 #include "Vehicle.h"
+#include "Replay.h"
 #include "Driving.h"
 #include "Practice.h"
 #include "Pacing.h"
@@ -138,7 +139,7 @@ static void pause(){
     keys.flush();wheel.input.flush();selector={};manualPause=true;menuReleased=resumeHeld=false;
 }
 void suspend(){
-    rackBus().reset(-1);
+    script().reset();rackBus().reset(-1);
     streetAudio().close();cabin.close();nearby().count=0;pause();active=false;
     for(auto& m:mirrors)if(m.camera)m.destroy(App::GetGfxScene()->GetSceneManager());
 }
@@ -179,7 +180,7 @@ static void park(ActorPtr a){
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
-    rackBus().reset(actor);
+    script().reset();rackBus().reset(actor);
     pause();keys.disconnect();
     routeCount=0;
     int ver,n;
@@ -287,8 +288,12 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         if(!std::strcmp(mode,"left"))v.steer=-.24f;
     }
     if(!std::strcmp(mode,"open")){
-        v.gas=t<2.7f?0:t<6?.24f:t<16?.12f:0;
-        if(t>=16){v.brake=.65f;v.clutch=1;}
+        if(t>=2.5f){
+            auto& replayScript=script();
+            replayScript.owner=actor;
+            replayScript.sweep=std::getenv("SCHULE_SWEEP")!=nullptr;
+            return padInput(replayScript.elapsed,replayScript.sweep);
+        }
         return v;
     }
     if(!std::strcmp(mode,"route")){
@@ -371,15 +376,26 @@ bool drive(ActorPtr a,float frame){
     active=true;
     if(!manualPause&&!replay)budget.update(frame,powerProfile==3?60:powerProfile==0?cap:30,thermal);
     accord=a->ar_filename=="accord.truck";
-    if(actor!=a->getInstanceId()){
+    if(actor!=a->getInstanceId()||rackBus().owner!=a->getInstanceId()){
+        auto hub=[&](int i){
+            const auto& w=a->ar_wheels[i];
+            return w.wh_axis_node_0->RelPosition.midPoint(w.wh_axis_node_1->RelPosition);
+        };
+        float wheelbase=hub(0).midPoint(hub(1)).distance(hub(2).midPoint(hub(3)));
+        float span=hub(0).distance(hub(1));
+        if(!(std::abs(wheelbase-spec.wheelbase)<.15f&&span>1.2f&&span<1.8f&&
+             std::abs(a->getAvgPropedWheelRadius()-spec.radius)<.04f)){
+            fprintf(stderr,"Unsupported school geometry %.3f x %.3f. Disabling helpers.\n",wheelbase,span);
+            shutdown();suspend();return false;
+        }
         shutdown();park(a);
     }
-    if(a->ar_state==ActorState::LOCAL_REPLAY){feedback.stop();return true;}
+    if(a->ar_state==ActorState::LOCAL_REPLAY){script().reset();feedback.stop();return true;}
     double time=App::GetGameContext()->GetActorManager()->GetTotalTime();
     float dt=clamp(time-previous,0,.1);previous=time;
     auto f=heading(a),p=bumper(a);
     static Vector3 lastBumper=Vector3::ZERO;
-    if(lastBumper.squaredDistance(p)>25&&time-startTime>.5)pause();
+    if(lastBumper.squaredDistance(p)>25&&time-startTime>.5&&!replay)pause();
     lastBumper=lastCameraBumper=p;
     auto right=f.crossProduct(Vector3::UNIT_Y);
     speed=3.6f*f.dotProduct(a->getVelocity());

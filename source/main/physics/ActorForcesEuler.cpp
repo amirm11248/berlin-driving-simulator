@@ -23,6 +23,7 @@
 #include "training/Assist.h"
 #include "training/Rack.h"
 #include "training/Vehicle.h"
+#include "training/Replay.h"
 #include "training/Trace.h"
 #include "training/Practice.h"
 #include "training/Traffic.h"
@@ -54,6 +55,13 @@ using namespace RoR;
 void Actor::CalcForcesEulerCompute(bool doUpdate, int num_steps)
 {
 #ifdef ROR_FAHRSCHULE
+    if(ar_engine&&School::script().owner==getInstanceId()){
+        const auto controls=School::script().step(PHYSICS_DT);
+        ar_brake=controls.brake;
+        ar_hydro_dir_command=.96f*controls.steer;
+        ar_engine->setManualClutch(controls.clutch);
+        ar_engine->autoSetAcc(controls.gas);
+    }
     School::Region solverRegion("solver");
     {
         School::Region nodesRegion("nodes_collision");

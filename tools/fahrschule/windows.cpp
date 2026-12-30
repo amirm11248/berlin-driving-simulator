@@ -1,3 +1,4 @@
+#include "Replay.h"
 #include "Pacing.h"
 #include "Wheel.h"
 #include "Feedback.h"
@@ -30,7 +31,21 @@ static std::vector<int> sweep(int fps){
     assert(!b.drops&&levels.size()==200&&levels.back()>1000);
     return levels;
 }
+static std::vector<std::array<float,3>> scriptAt(int fps){
+    SolverScript script;
+    script.sweep=true;
+    std::vector<std::array<float,3>> inputs;
+    for(int frame=1;frame<=fps*18;frame++){
+        while(int(inputs.size())<frame*2000/fps){
+            auto c=script.step(.0005f);
+            inputs.push_back({c.steer,c.clutch,c.brake});
+        }
+    }
+    assert(inputs[10000][0]>.1f&&inputs[30000][2]>.5f);
+    return inputs;
+}
 int main(){
+    assert(scriptAt(20)==scriptAt(30)&&scriptAt(60)==scriptAt(30));
     Deadline d;double clockTime=1;
     for(int i=0;i<300;i++)clockTime=d.next(clockTime,clockTime+.012,1./30)+.002;
     assert(std::abs(clockTime-11.002)<1e-6);
