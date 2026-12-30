@@ -2,6 +2,7 @@
 #include "School.h"
 #include "Traffic.h"
 #include "Conflict.h"
+#include "EncounterDrive.h"
 #include "Rules.h"
 #include <vector>
 #include <ctime>
@@ -107,6 +108,26 @@ struct Driver{
         }
     }
 };
+
+// Publish the same moving actor to drawing, contact and review. Dedicated
+// exercises run separately from free traffic so the initial gap is repeatable.
+inline void updateEncounter(EncounterDrive& e,V player,V heading,V velocity,float dt){
+    Footprint ego{player.x,player.z,heading.x,heading.z,2.27f,.89f,velocity.x,velocity.z};
+    e.step(ego,dt);
+    const auto& a=e.actor;
+    Nearby frame{};
+    Obstacle target{{a.x,0,a.z},{a.fx,0,a.fz},e.speed(),a.length,a.width,200+int(e.kind)};
+    frame.visibleArea[frame.recorded++]=target;
+    if(e.kind==EncounterDrive::Van){
+        auto v=EncounterDrive::van;
+        frame.visibleArea[frame.recorded++]={{v.x,0,v.z},V::UNIT_X,0,v.length,v.width,204};
+    }else if(target.center.squaredDistance(player)<100)frame.cars[frame.count++]=target;
+    float t;
+    if(ego.overlap(a,1.5f,t))frame.ttc=t;
+    frame.conflictId=target.id;
+    frame.braking=e.seenFor>=e.delay&&e.speed()>.1f;
+    nearby()=frame;
+}
 
 struct CityTraffic {
     static constexpr int count=48;

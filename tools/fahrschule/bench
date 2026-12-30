@@ -95,7 +95,7 @@ route=f.get('route',[])
 env={k:v for k,v in os.environ.items() if not k.startswith('SCHULE_')}
 env.update(SCHULE_TEST=f['mode'],SCHULE_FPS=str(a.cap),SCHULE_SEED=str(a.seed),
            SCHULE_SECONDS=str(seconds),SCHULE_GRADE=str(a.grade))
-for key in ['pad','fixture','rot','pos']:
+for key in ['pad','fixture','rot','pos','encounter']:
     if key in f:env['SCHULE_'+key.upper()]=f[key]
 for key in ('grid','timing','cells','deadlines','wet','sweep','clutch'):
     if getattr(a,key):env['SCHULE_'+key.upper()]='1'
@@ -139,10 +139,14 @@ if a.energy_j is not None:
                   j_per_km=a.energy_j*1000/report['metres'] if report['metres']>0 else None)
 regions={}
 display=None
+encounter=None
 damage=0
 windows=[]
 with log.open(errors='replace') as stream:
     for line in stream:
+        if line.startswith('ENCOUNTER,'):
+            encounter=dict(zip(('kind','started','cleared','contact','first_visible_s','first_margin_m','exposed'),
+                               map(float,line.split(',')[1:])))
         if line.startswith('DISPLAY,'):
             display=list(map(float,line.split(',')[1:]))
         if line.startswith('MECH,'):damage=max(damage,int(line.split(',')[2]))
@@ -152,6 +156,12 @@ with log.open(errors='replace') as stream:
             if name not in ('input','window','play'):
                 regions.setdefault(name,[]).append(float(value))
         if line.startswith('TRACE_DROPS,'):report['dropped']=int(line.split(',')[1])
+if 'encounter' in f:
+    if not encounter:sys.exit('Missing encounter result')
+    report['encounter']=encounter
+    report['valid'] &= bool(encounter['started'] and encounter['cleared'] and not encounter['contact']
+                            and not encounter['exposed'] and encounter['first_visible_s']>=0
+                            and not report['contacts'] and abs(rows[-1][4])<.5)
 if not display:sys.exit('Missing display summary')
 report.update(broken=damage,max_mirror_intervals_s=display[3:6],lost_windows=display[6])
 report['valid'] &= not damage and min(display[3:6])>0
@@ -172,4 +182,4 @@ report.update(schema=1,commit=capture('git','rev-parse','HEAD'),conditions=dict(
     source=capture('pmset','-g','batt').splitlines()[0]))
 file.write_text(json.dumps(report,indent=2))
 print(file,report['frame_ms'])
-sys.exit(0 if report['valid'] else 'Rejected: insufficient route progress')
+sys.exit(0 if report['valid'] else 'Rejected: scenario, damage, mirror or progress checks failed')

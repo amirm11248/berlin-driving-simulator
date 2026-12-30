@@ -171,6 +171,8 @@ static Vector3 heading(ActorPtr a){
     d.y=0;return d.normalisedCopy();
 }
 static void park(ActorPtr a){
+    encounterDrive().restart();
+    nearby()={};
     if(replay)graphics();
     if(replay&&std::getenv("SCHULE_FPS"))App::gfx_fps_limit->setVal(std::atoi(std::getenv("SCHULE_FPS")));
     rules()=Rules();review.clear();guide.index=0;practice={};drill={};instruction="";
@@ -300,6 +302,12 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
     if(t>=5&&t<6.4){
         if(!std::strcmp(mode,"right"))v.steer=.24f;
         if(!std::strcmp(mode,"left"))v.steer=-.24f;
+    }
+    if(!std::strcmp(mode,"encounter")&&t>=2.7f){
+        v.buttons=0;
+        v.gas=clamp((17-speed)*.05f,0,.32f);
+        if(encounterDrive().started){v.gas=0;v.brake=.65f;v.clutch=1;}
+        return v;
     }
     if(!std::strcmp(mode,"reverse-pad")){
         v.buttons=t<2?Start:t<2.8?Reverse:t<3?Park:0;
@@ -640,7 +648,8 @@ bool drive(ActorPtr a,float frame){
         practice.update(dt,center.x,center.z,f.x,f.z,speed,c.brake,yaw,
             a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0,nearby().conflictId);
     }
-    if(!manualPause&&!replay&&(practice.kind||guide.mode||drill.selection)){
+    auto& scenario=encounterDrive();
+    if(!manualPause&&!replay&&(practice.kind||guide.mode||drill.selection||scenario.kind)){
         Snapshot snap{};
         snap.time=time-startTime;snap.x=p.x;snap.z=p.z;snap.fx=f.x;snap.fz=f.z;
         snap.speed=speed;snap.pedals=c;snap.gear=e->getGear();snap.hits=hits;snap.yaw=yaw;
@@ -663,6 +672,12 @@ bool drive(ActorPtr a,float frame){
             snap.sight=snap.cameraSight(origin.x,origin.z,Optics::horizontal(fov,viewport.x/viewport.y));
         }
         review.record(snap);
+        if(scenario.kind){
+            if(scenario.contact)review.note(snap.time,5,"Fahrwege überlappt. Mit mehr Abstand wiederholen.");
+            else if(scenario.exposed)review.note(snap.time,4,"Geringer Zeitabstand. Vor der Engstelle oder Kreuzung eine sichere Lücke abwarten.");
+            if(scenario.kind==EncounterDrive::Van&&scenario.firstMargin<0)
+                review.note(snap.time,3,"Kurze Sichtweite am Lieferwagen. Schon vor der Sichtkante langsamer fahren.");
+        }
         bool danger=snap.gap<2||snap.ttc<=1.5f;
         if(snap.ttc<.8f&&std::abs(speed)>4&&c.brake<.15f)
             review.note(snap.time,3,nearby().cyclist?
@@ -672,6 +687,7 @@ bool drive(ActorPtr a,float frame){
         drill.tick(snap,review);
         instruction=drill.selection?(danger?"":drill.text()):guide.next(p.x,p.z,danger);
         static unsigned lastHits=0;
+        if(review.written<=1)lastHits=hits;
         if(hits>lastHits)review.note(snap.time,5,"Kontakt. Vor dem Rangieren den Fahrweg prüfen.");
         lastHits=hits;
         if(e->trainingSlipSeconds>3)review.note(snap.time,2,"Kupplung lange im Schleifpunkt. Nach dem Anfahren ganz lösen.");
@@ -745,6 +761,10 @@ bool drive(ActorPtr a,float frame){
                 time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
                 eye.x,eye.y,eye.z,look.x,look.y,look.z);
             if(time-startTime>std::atof(seconds)){
+                const auto& exercise=encounterDrive();
+                if(exercise.kind)fprintf(stderr,"ENCOUNTER,%d,%d,%d,%d,%.4f,%.4f,%d\n",
+                    int(exercise.kind),exercise.started,exercise.cleared,exercise.contact,
+                    exercise.firstVisible,exercise.firstMargin,exercise.exposed);
                 auto window=App::GetAppContext()->GetRenderWindow();
                 fprintf(stderr,"DISPLAY,%u,%u,%.1f,%.6f,%.6f,%.6f,%llu\n",
                     unsigned(window->getWidth()),unsigned(window->getHeight()),mirrorRate,
@@ -1138,7 +1158,9 @@ void panel(){
             ImGui::GetForegroundDrawList()->AddText(ImVec2(18,18),0xffffffff,line);
         }
         if(hillEnabled&&hill.remaining>0)draw->AddText(ImVec2(22,size.y*.33f),IM_COL32_WHITE,"Berganfahrhilfe aktiv");
-        if((guide.mode||drill.selection)&&*instruction)draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,instruction);
+        if(encounterDrive().kind&&!encounterDrive().started)
+            draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,encounterDrive().prompt());
+        if(!encounterDrive().kind&&(guide.mode||drill.selection)&&*instruction)draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,instruction);
         if(guide.mode==1&&!conflictActive){
             char coaching[128];
             snprintf(coaching,sizeof coaching,"Kupplung %.0f%% | %.0f Nm | %.1f kJ",100*e->getClutch(),e->trainingTorqueNm,e->trainingClutchJ*.001);
@@ -1212,21 +1234,33 @@ void panel(){
         }
         ImGui::Separator();
         if(std::getenv("SCHULE_CITY")){
-            if(ImGui::Combo("Fahrlehrer",&guide.mode,"Free drive\0Geführte Fahrt\0Prüfungsfahrt (Übung)\0")){
-                review.clear();guide.index=0;instruction="";reviewing=false;drill={};
+            if(encounterDrive().kind){
+                auto& scenario=encounterDrive();
+                ImGui::TextWrapped("%s",scenario.prompt());
+                if(scenario.started){
+                    if(scenario.firstVisible>=0)ImGui::Text("Sichtlinie nach %.2f s (2D)",scenario.firstVisible);
+                    ImGui::Text("Bremsreaktion des Gegenübers %s",scenario.reacted?"ja":"nicht erfasst");
+                }
+                if(ImGui::Button("Vom Startpunkt wiederholen")){
+                    shutdown();pause();review.clear();a->reset(false);actor=-1;active=false;
+                }
+            }else{
+                if(ImGui::Combo("Fahrlehrer",&guide.mode,"Free drive\0Geführte Fahrt\0Prüfungsfahrt (Übung)\0")){
+                    review.clear();guide.index=0;instruction="";reviewing=false;drill={};
+                }
+                ImGui::Checkbox("English directions",&guide.english);
+                if(guide.mode)ImGui::TextWrapped("Start in Berlin Free Drive. Ziel ist eine sichere Fahrt, keine amtliche Bewertung.");
+                ImGui::Combo("Einzelaufgabe",&selectedDrill,"Aus\0Anfahren\0Rechtsabbiegen\0Linksabbiegen\0Rechts vor links\0Stoppschild\0Kreisverkehr\0Spurwechsel\0Engstelle\0Haltestelle\0");
+                if(ImGui::Button("Einzelaufgabe starten / wiederholen")){
+                    Snapshot start{};
+                    auto pos=bumper(a);
+                    start.time=previous-startTime;start.x=pos.x;start.z=pos.z;start.fx=forward.x;start.fz=forward.z;start.hits=contacts();
+                    review.clear();reviewing=false;practice={};guide.mode=0;instruction="";
+                    drill.begin(selectedDrill,start);
+                }
+                if(drill.selection)ImGui::TextWrapped("%s",drill.text());
+                ImGui::Combo("Exercise",&exercise,exerciseNames,8);
             }
-            ImGui::Checkbox("English directions",&guide.english);
-            if(guide.mode)ImGui::TextWrapped("Start in Berlin Free Drive. Ziel ist eine sichere Fahrt, keine amtliche Bewertung.");
-            ImGui::Combo("Einzelaufgabe",&selectedDrill,"Aus\0Anfahren\0Rechtsabbiegen\0Linksabbiegen\0Rechts vor links\0Stoppschild\0Kreisverkehr\0Spurwechsel\0Engstelle\0Haltestelle\0");
-            if(ImGui::Button("Einzelaufgabe starten / wiederholen")){
-                Snapshot start{};
-                auto pos=bumper(a);
-                start.time=previous-startTime;start.x=pos.x;start.z=pos.z;start.fx=forward.x;start.fz=forward.z;start.hits=contacts();
-                review.clear();reviewing=false;practice={};guide.mode=0;instruction="";
-                drill.begin(selectedDrill,start);
-            }
-            if(drill.selection)ImGui::TextWrapped("%s",drill.text());
-            ImGui::Combo("Exercise",&exercise,exerciseNames,8);
             if(review.written&&ImGui::TreeNode("Auswertung und Wiederholung")){
                 for(auto& note:review.top)if(note.priority){
                     int index=int(&note-review.top);
@@ -1278,18 +1312,20 @@ void panel(){
                 if(ImGui::Button("Verlauf löschen")){review.clear();reviewing=false;}
                 ImGui::TreePop();
             }
-            static int targetBay=-1;
-            if(exercise==Practice::Bay||exercise==Practice::BackBay){
-                ImGui::SliderInt("Target bay (-1 any)",&targetBay,-1,343);
-                ImGui::TextWrapped("Lots 0 / 104 / 208 plus row x 26 plus space, counting from zero. Garage 312 north, 328 south.");
+            if(!encounterDrive().kind){
+                static int targetBay=-1;
+                if(exercise==Practice::Bay||exercise==Practice::BackBay){
+                    ImGui::SliderInt("Target bay (-1 any)",&targetBay,-1,343);
+                    ImGui::TextWrapped("Lots 0 / 104 / 208 plus row x 26 plus space, counting from zero. Garage 312 north, 328 south.");
+                }
+                if(ImGui::Button(exercise?"Start / retry exercise":"Clear exercise")){
+                    auto center=bumper(a)-forward*2.27f;
+                    review.clear();reviewing=false;drill={};instruction="";
+                    practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
+                    practice.target=targetBay;
+                }
+                ImGui::TextDisabled("Select at rest. Resume and stop for 1.4 s to score.");
             }
-            if(ImGui::Button(exercise?"Start / retry exercise":"Clear exercise")){
-                auto center=bumper(a)-forward*2.27f;
-                review.clear();reviewing=false;drill={};instruction="";
-                practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
-                practice.target=targetBay;
-            }
-            ImGui::TextDisabled("Select at rest. Resume and stop for 1.4 s to score.");
         }
         if(ImGui::Button("Reset vehicle")){practice={};pause();a->reset(false);actor=-1;active=false;}
         ImGui::TextUnformatted("Shift   Clutch     Arrows   Drive     Space   Full brake     S   Start");

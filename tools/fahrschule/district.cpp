@@ -14,6 +14,20 @@ void playTraffic(Silent&,int,float,float,float,float,float){}
 }
 using namespace School;
 int main(int argc,char** argv){
+    for(auto scene:{EncounterDrive::Van,EncounterDrive::Works,EncounterDrive::Response}){
+        EncounterDrive e;e.reset(scene,421);
+        V p=scene==EncounterDrive::Van?V(348,0,65.5f):
+            scene==EncounterDrive::Works?V(649,0,318.38f):V(733,0,958.5f);
+        auto f=scene==EncounterDrive::Van?V::UNIT_X:-V::UNIT_X;
+        updateEncounter(e,p,f,V::ZERO,0);
+        assert(!e.started&&!nearby().count&&nearby().conflictId==200+int(scene));
+        auto initial=nearby().visibleArea[0].center;
+        for(int i=0;i<600;i++)updateEncounter(e,p,f,V::ZERO,1.f/30);
+        assert(e.started&&e.cleared&&!e.contact&&!e.exposed);
+        e.reset(scene,421);
+        updateEncounter(e,p,f,V::ZERO,0);
+        assert(initial.distance(nearby().visibleArea[0].center)<.001f);
+    }
     Silent sink;
     CityTraffic sim;
     V start(780,0,190.2);

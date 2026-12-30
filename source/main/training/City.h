@@ -421,7 +421,27 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         mesh=scene->getManualObject("Verkehr");mesh->beginUpdate(0);
     }
     District batch{mesh,land};
-    traffic.update(batch,player,heading,velocity,dt,measuredSpeed,drawDistance);
+    auto& exercise=encounterDrive();
+    if(exercise.kind){
+        updateEncounter(exercise,player,heading,velocity,dt);
+        signals(batch,exercise.elapsed);
+        const auto& target=nearby().visibleArea[0];
+        if(exercise.kind==EncounterDrive::Van){
+            Walker walker(target.center+target.forward*(5.3f-exercise.travel),target.forward,0,false);
+            walker.progress=exercise.travel;
+            drawWalker(walker,batch,0);
+        }else{
+            batch.car(target.center,target.forward,2,nearby().braking);
+            if(exercise.kind==EncounterDrive::Response){
+                // Blue warning lights alone. No simulated right of way.
+                for(int side:{-1,1}){
+                    bool lit=std::fmod(exercise.elapsed,.64f)<.32f;
+                    batch.box(target.center+V(side*.57f-.14f,1.42f,-.12f),.28f,.17f,.24f,
+                              lit==(side<0)?C(.15,.64,1):C(.03,.11,.44));
+                }
+            }
+        }
+    }else traffic.update(batch,player,heading,velocity,dt,measuredSpeed,drawDistance);
     mesh->end();
 }
 }

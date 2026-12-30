@@ -18,6 +18,16 @@ case "$map" in
  *) pos=""; rot="" ;;
 esac
 fi
+if [[ -n "${SCHULE_ENCOUNTER:-}" ]];then
+ [[ -n "${SCHULE_CITY:-}" && -z "${SCHULE_PAD:-}" ]] || { echo "District exercise requires Berlin"; exit 1; }
+ case "$SCHULE_ENCOUNTER" in
+  van) pos="330 2 65.5"; rot=0 ;;
+  works) pos="669 2 318.38"; rot=180 ;;
+  response) pos="754 2 958.5"; rot=180 ;;
+  *) echo "Choose van, works or response"; exit 1 ;;
+ esac
+ unset SCHULE_POS SCHULE_ROT
+fi
 car=accord.truck
 if [[ -n "${SCHULE_PAD:-}" ]];then
  python3 tools/fahrschule/pack.py "$HOME/RigsOfRods/mods"

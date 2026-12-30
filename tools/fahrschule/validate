@@ -35,6 +35,8 @@ if run('portable','test'):
         synthetic_relative_rms=float(re.search(r'Window sweep relative combined RMS ([0-9.e+-]+)',log)[1]),
         paired_crossings=int(re.search(r'PASS (\d+) seeded perpendicular conflicts',log)[1]),
         district=[dict(zip(keys,map(int,g))) for g in groups],
+        exercises=[dict(zip(('scene','safe_contacts','unsafe_exposures','unsafe_contacts','negative_margins'),map(int,r)))
+                   for r in re.findall(r'Scene (\d+) safe contacts (\d+) unsafe exposures (\d+) contacts (\d+) negative first sight margins (\d+)',log)],
         checks=[line for line in log.splitlines() if line.startswith('PASS ')])
     report.write_text(json.dumps(summary,indent=2))
 if args.mac:
@@ -51,7 +53,7 @@ if args.mac:
                 report.write_text(json.dumps(summary,indent=2))
     def bench(label,scene,*opts):
         return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
-    for scene in ('compact','reverse','tram','garage','roundabout','surface-lane'):bench(scene,scene)
+    for scene in ('compact','reverse','tram','garage','roundabout','surface-lane','van','works','response'):bench(scene,scene)
     bench('clutch','flat-pad','--clutch')
     for cap in (20,30,60):bench(f'pad{cap}','flat-pad','--sweep','--cap',str(cap))
     for grade in (0,3,6,10,15):

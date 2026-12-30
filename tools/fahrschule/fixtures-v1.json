@@ -162,5 +162,17 @@
   "reverse": {
     "mode": "reverse-pad",
     "pad": "accord"
+  },
+  "van": {
+    "mode": "encounter",
+    "encounter": "van"
+  },
+  "works": {
+    "mode": "encounter",
+    "encounter": "works"
+  },
+  "response": {
+    "mode": "encounter",
+    "encounter": "response"
   }
 }
