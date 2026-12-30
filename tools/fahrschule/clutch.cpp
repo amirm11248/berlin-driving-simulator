@@ -4,6 +4,21 @@
 #include <cstdio>
 int main(){
     using namespace School;
+    // Reference equation from the original Fahrschule school rigs (0126045).
+    for(auto car:{vehicle("accord.truck"),vehicle("linde.truck")}){
+        for(float ratio:{-13.455f,2.652f,14.04f})for(float rpm:{-300.f,790.f,810.f,2500.f}){
+            for(int i=0;i<=100;i++){
+                float engagement=i*.01f;
+                float x=std::max(0.f,std::min(1.f,(engagement-.12f)/.8f));
+                float cap=205*x*x*(3-2*x);
+                float inertia=2*car.wheelMass*.31f*.31f;
+                float request=.15f*((800-rpm)*.104719755f)/(.0005f*(.104719755f/.025f+ratio*ratio/inertia));
+                auto s=clutchSample(engagement,800,rpm,ratio,.025f,inertia,.0005f,car.clutch);
+                assert(std::abs(s.torque-std::max(-cap,std::min(cap,request)))<.0001f);
+                assert(std::abs(s.capacity-cap)<.0001f);
+            }
+        }
+    }
     for(float step:{.00025f,.0005f,.001f}){
         IdleControl idle;
         float start=idle.update(500,800,0,step,true);

@@ -270,6 +270,9 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     else
 #endif
     acc = std::max(getIdleMixture(), acc);
+#ifdef ROR_FAHRSCHULE
+    trainingIdleCorrection=acc-m_cur_acc;
+#endif
     acc = std::max(getPrimeMixture(), acc);
 
     if (doUpdate)
@@ -502,15 +505,15 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     // update clutch torque
 #ifdef ROR_FAHRSCHULE
     static const bool school = std::getenv("FAHRSCHULE") && !std::getenv("SCHULE_STOCK_CLUTCH");
-    static const bool experimental=std::getenv("SCHULE_CLUTCH")!=nullptr;
-    const bool useCurve=school && (experimental || m_actor->ar_filename=="compact.truck");
-    const auto car=useCurve?School::vehicle(m_actor->ar_filename):School::Vehicle{};
-    if (useCurve && m_cur_gear && car.supported(m_actor->getNodeCount(),m_actor->ar_num_wheels) && m_auto_mode == SimGearboxMode::MANUAL)
+    const auto car=school?School::vehicle(m_actor->ar_filename):School::Vehicle{};
+    trainingClutch={};
+    if (school && m_cur_gear && car.supported(m_actor->getNodeCount(),m_actor->ar_num_wheels) && m_auto_mode == SimGearboxMode::MANUAL)
     {
         const float ratio = m_gear_ratios[m_cur_gear + 1];
         const float input=getInputShaftRPM();
-        trainingTorqueNm=School::transmitted(m_cur_clutch,m_cur_engine_rpm,input,ratio,m_engine_inertia,
-            2.f*car.wheelMass*car.radius*car.radius,dt);
+        trainingClutch=School::clutchSample(m_cur_clutch,m_cur_engine_rpm,input,ratio,m_engine_inertia,
+            2.f*car.wheelMass*car.radius*car.radius,dt,car.clutch);
+        trainingTorqueNm=trainingClutch.torque;
         m_cur_clutch_torque=ratio*trainingTorqueNm;
         trainingClutchJ+=School::heatJ(trainingTorqueNm,m_cur_engine_rpm-input,dt);
         trainingSlipSeconds=std::abs(trainingTorqueNm)>5&&std::abs(m_cur_engine_rpm-input)>100?trainingSlipSeconds+dt:0;

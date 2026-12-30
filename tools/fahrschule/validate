@@ -54,12 +54,13 @@ if args.mac:
     def bench(label,scene,*opts):
         return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
     for scene in ('compact','reverse','tram','garage','roundabout','surface-lane','van','works','response'):bench(scene,scene)
-    bench('clutch','flat-pad','--clutch')
+    bench('stock-clutch','flat-pad','--stock-clutch')
+    bench('school-clutch','flat-pad')
     for cap in (20,30,60):bench(f'pad{cap}','flat-pad','--sweep','--cap',str(cap))
     for grade in (0,3,6,10,15):
         for downhill in (False,True):
             for hold in ('foot','park','assist'):
-                bench(f'hill{grade}-{hold}-{"down" if downhill else "up"}','hill-grid','--clutch','--hold',hold,'--grade',str(grade),*(['--downhill'] if downhill else []))
+                bench(f'hill{grade}-{hold}-{"down" if downhill else "up"}','hill-grid','--hold',hold,'--grade',str(grade),*(['--downhill'] if downhill else []))
     for kmh in (10,30,50):
         for wet in (False,True):
             for i in range(5):

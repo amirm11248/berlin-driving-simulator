@@ -8,6 +8,7 @@ namespace School {
 struct ClutchCurve {
     float freeTravel=.12f, coupled=.92f, capacityNm=205;
     float capacity(float engagement)const{
+        if(!(coupled>freeTravel&&capacityNm>0)||!std::isfinite(engagement+capacityNm))return 0;
         float x=std::max(0.f,std::min(1.f,(engagement-freeTravel)/(coupled-freeTravel)));
         return capacityNm*x*x*(3-2*x);
     }
@@ -15,16 +16,23 @@ struct ClutchCurve {
 inline double heatJ(float torque,float slipRPM,float dt){
     return dt>0&&std::isfinite(torque+slipRPM+dt)?std::abs(double(torque)*slipRPM)*.10471975511966*dt:0;
 }
-inline float transmitted(float engagement,float engineRPM,float inputRPM,
+struct ClutchSample {
+    float capacity=0,request=0,torque=0;
+};
+inline ClutchSample clutchSample(float engagement,float engineRPM,float inputRPM,
                          float ratio,float inertiaPerRPM,float wheelInertia,float dt,ClutchCurve curve={}){
-    if(!std::isfinite(engagement+engineRPM+inputRPM+ratio+inertiaPerRPM+wheelInertia+dt))return 0;
-    if(engagement<=curve.freeTravel||ratio==0||dt<=0||wheelInertia<=0||inertiaPerRPM<=0)return 0;
+    if(!std::isfinite(engagement+engineRPM+inputRPM+ratio+inertiaPerRPM+wheelInertia+dt))return {};
+    if(engagement<=curve.freeTravel||ratio==0||dt<=0||wheelInertia<=0||inertiaPerRPM<=0)return {};
     constexpr float rpmToRad=.104719755f;
     float capacity=curve.capacity(engagement);
     float slip=(engineRPM-inputRPM)*rpmToRad;
     float invInertia=rpmToRad/inertiaPerRPM+ratio*ratio/wheelInertia;
     float match=.15f*slip/(dt*invInertia);
-    return std::max(-capacity,std::min(match,capacity));
+    return {capacity,match,std::max(-capacity,std::min(match,capacity))};
+}
+inline float transmitted(float engagement,float engineRPM,float inputRPM,
+                         float ratio,float inertiaPerRPM,float wheelInertia,float dt,ClutchCurve curve={}){
+    return clutchSample(engagement,engineRPM,inputRPM,ratio,inertiaPerRPM,wheelInertia,dt,curve).torque;
 }
 }
 

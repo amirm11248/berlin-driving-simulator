@@ -754,9 +754,11 @@ bool drive(ActorPtr a,float frame){
         }
         fprintf(stderr,"TRACE,%.4f,%.4f,%.3f,%d,%.1f,%.3f,%.3f,%.2f,%.2f,%d,%d,%.3f,%.4f\n",time-startTime,gap,speed,e->getGear(),e->getRPM(),c.clutch,e->getClutch(),e->getTorque(),c.brake,e->isRunning(),a->getParkingBrake(),lateral,frame);
         if(auto seconds=std::getenv("SCHULE_SECONDS")){
-            fprintf(stderr,"SHAFT,%.5f,%d,%.4f,%.2f,%.2f,%.2f,%.2f,%.3f,%.4f,%.4f\n",
+            fprintf(stderr,"SHAFT,%.5f,%d,%.4f,%.2f,%.2f,%.2f,%.2f,%.3f,%.4f,%.4f,%.3f,%.3f,%.2f,%.4f,%.3f,%.4f\n",
                 time-startTime,e->getGear(),e->getClutch(),e->getRPM(),e->getInputShaftRPM(),
-                e->trainingTorqueNm,e->trainingClutchJ,e->trainingSlipSeconds,c.gas,c.brake);
+                e->trainingTorqueNm,e->trainingClutchJ,e->trainingSlipSeconds,c.gas,c.brake,
+                e->trainingClutch.capacity,e->trainingClutch.request,e->isRunning()?e->getCurEngineTorque():0.f,
+                e->trainingIdleCorrection,a->ar_wheel_speed,c.clutch);
             fprintf(stderr,"BENCH,%.6f,%.9f,%.4f,%.4f,%.3f,%d,%u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
                 time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
                 eye.x,eye.y,eye.z,look.x,look.y,look.z);

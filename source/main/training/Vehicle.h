@@ -1,9 +1,11 @@
 #pragma once
 #include <string>
+#include "Clutch.h"
 namespace School {
 struct Vehicle {
     int nodes,frontRight;
     float wheelbase,radius,wheelMass,halfLength,halfWidth;
+    ClutchCurve clutch{};
     bool supported(int n,int wheels)const{return nodes&&n>=nodes&&wheels==4;}
 };
 inline Vehicle vehicle(const std::string& filename){

@@ -49,6 +49,8 @@ class Engine : public RefCountingObject<Engine>
 public:
 #ifdef ROR_FAHRSCHULE
     School::IdleControl trainingIdle;
+    School::ClutchSample trainingClutch;
+    float trainingIdleCorrection=0;
     double trainingClutchJ=0;
     float trainingSlipSeconds=0, trainingTorqueNm=0;
 #endif

@@ -45,8 +45,8 @@ def summarize(rows,cap,seconds,points):
         energy_j=None)
 
 p=argparse.ArgumentParser()
-for option in ('grid','timing','cells','deadlines','wet','sweep','clutch','downhill'):
-    p.add_argument('--'+option,action='store_true')
+for option in ('grid','timing','cells','deadlines','wet','sweep','stock_clutch','downhill'):
+    p.add_argument('--'+option.replace('_','-'),action='store_true')
 p.add_argument('--hold',choices=['foot','park','assist'],default='foot')
 p.add_argument('--kmh',type=int,choices=[10,30,50],default=30)
 p.add_argument('--facades',type=int,choices=[0,185,240],default=0)
@@ -98,7 +98,7 @@ env.update(SCHULE_TEST=f['mode'],SCHULE_FPS=str(a.cap),SCHULE_SEED=str(a.seed),
            SCHULE_SECONDS=str(seconds),SCHULE_GRADE=str(a.grade))
 for key in ['pad','fixture','rot','pos','encounter']:
     if key in f:env['SCHULE_'+key.upper()]=f[key]
-for key in ('grid','timing','cells','deadlines','wet','sweep','clutch'):
+for key in ('grid','timing','cells','deadlines','wet','sweep','stock_clutch'):
     if getattr(a,key):env['SCHULE_'+key.upper()]='1'
 env['SCHULE_KMH']=str(a.kmh)
 if a.facades:
@@ -123,7 +123,11 @@ report.update(child_peak_rss_bytes=usage.ru_maxrss,child_cpu_s=usage.ru_utime+us
 with log.open(errors='replace') as stream:
     shaft=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('SHAFT,')]
 if len(shaft)!=len(rows):sys.exit('Incomplete synchronized controls')
-report.update(peak_rpm=max(s[3] for s in shaft),clutch_j=shaft[-1][6],
+if any(len(s)!=16 or not all(map(math.isfinite,s)) for s in shaft):sys.exit('Incomplete shaft telemetry')
+report.update(peak_rpm=max(s[3] for s in shaft),clutch_j=None if a.stock_clutch else shaft[-1][6],
+              peak_clutch_nm=max(abs(s[5]) for s in shaft) if not a.stock_clutch else None,
+              peak_slip_s=max(s[7] for s in shaft) if not a.stock_clutch else None,
+              peak_idle_correction=max(s[13] for s in shaft),
               stalled=any(s[3]<100 and s[0]>4 for s in shaft))
 if a.scenario=='brake':
     report['braking']=braking(rows,shaft,a.kmh)
@@ -136,7 +140,7 @@ if a.scenario=='hill-grid':
     accel=[(b-a)/(u-t) for a,b,t,u in zip(speeds,speeds[1:],times,times[1:]) if u>t]
     report['peak_jerk_mps3']=max((abs(b-a)/(u-t) for a,b,t,u in zip(accel,accel[1:],times,times[1:]) if u>t),default=None)
     report['rollback_m']=max(0,max((r[2]-rows[release][2])*(-1 if a.downhill else 1) for r in rows[release:]))
-report['options']={k:getattr(a,k) for k in ('grid','cells','deadlines','timing','clutch')}
+report['options']={k:getattr(a,k) for k in ('grid','cells','deadlines','timing','stock_clutch')}
 if a.energy_j is not None:
     if not math.isfinite(a.energy_j) or a.energy_j<=0:sys.exit('invalid energy measurement')
     report.update(energy_j=a.energy_j,j_per_min=a.energy_j*60/(rows[-1][1]-rows[0][1]),
