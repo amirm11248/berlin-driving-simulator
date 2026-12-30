@@ -265,7 +265,7 @@ void Engine::UpdateEngine(float dt, int doUpdate)
 
 #ifdef ROR_FAHRSCHULE
     static const bool training=std::getenv("FAHRSCHULE")!=nullptr;
-    if(training&&m_actor->ar_filename=="compact.truck")
+    if(driveModel.active||(training&&m_actor->ar_filename=="compact.truck"))
         acc=std::max(acc,trainingIdle.update(m_cur_engine_rpm,m_engine_idle_rpm,acc,dt,m_engine_is_running));
     else
 #endif
@@ -1328,6 +1328,9 @@ void Engine::SetStarterInput(bool held)
     if (held && this->hasContact() && !this->isRunning())
     {
         m_starter = true;
+#ifdef ROR_FAHRSCHULE
+        if(driveModel.active)return;
+#endif
         if (!m_engine_is_electric)
             SOUND_START(m_actor, SS_TRIG_STARTER);
     }

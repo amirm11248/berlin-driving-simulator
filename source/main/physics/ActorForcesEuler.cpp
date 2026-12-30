@@ -1799,7 +1799,7 @@ void Actor::CalcNodes()
                 auto n=w.wh_nodes[j];
                 if(!n->nd_has_ground_contact||!n->nd_last_collision_gm)continue;
                 reaction-=n->nd_last_collision_force;
-                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*School::gripScale(n->AbsPosition.x,n->AbsPosition.z);
+                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*std::min(ar_engine->driveModel.grip,School::gripScale(n->AbsPosition.x,n->AbsPosition.z));
             }
             auto& brakes=ar_engine->driveModel;
             float torque=ar_brake_force*(brakes.active?brakes.pressure*brakes.rotor[i].fade(350,300):ar_brake);
@@ -1853,7 +1853,11 @@ void Actor::CalcNodes()
 #ifdef ROR_FAHRSCHULE
             const auto priorForce=ar_nodes[i].Forces;
 #endif
-            bool contacted = App::GetGameContext()->GetTerrain()->GetCollisions()->groundCollision(&ar_nodes[i], PHYSICS_DT);
+            float tyreGrip=1;
+#ifdef ROR_FAHRSCHULE
+            if(ar_engine&&ar_nodes[i].nd_tyre_node)tyreGrip=ar_engine->driveModel.grip;
+#endif
+            bool contacted = App::GetGameContext()->GetTerrain()->GetCollisions()->groundCollision(&ar_nodes[i], PHYSICS_DT,tyreGrip);
             bool objectHit = App::GetGameContext()->GetTerrain()->GetCollisions()->nodeCollision(&ar_nodes[i], PHYSICS_DT);
 #ifdef ROR_FAHRSCHULE
             if(capture&&(contacted||objectHit)&&i<512&&m_school_tyre[i])

@@ -65,6 +65,7 @@ struct Transmission {
     }
 };
 struct Powertrain {
+    float grip=1,accessoryA=0;
     bool active=false,cut=false,locked=false;
     Transmission box;
     Thermal plate,coolant,starter;
@@ -79,7 +80,7 @@ struct Powertrain {
         stress=std::clamp(stress+dt*std::max(0.f,rpm/limit-1.06f)*.1f,0.f,1.f);
         bool draw=start&&available()&&!running&&ignition;
         cranking=start&&!running?cranking+dt:0;
-        charge=std::clamp(charge+dt*(running?20.f:draw?-160.f:ignition?-5.f:0.f)/180000,0.f,1.f);
+        charge=std::clamp(charge+dt*(running?20.f-accessoryA:draw?-160.f:ignition?-5.f-accessoryA:-accessoryA)/180000,0.f,1.f);
         starter.step(dt,draw?950:0,570,3);
         coolant.step(dt,running?4500+load*26000:0,82000,45+std::max(0.f,coolant.c-88)*45);
         plate.step(dt,heatW,5200,14);

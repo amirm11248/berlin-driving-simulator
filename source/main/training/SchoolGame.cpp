@@ -1,3 +1,4 @@
+#include "Visibility.h"
 #include "Instructor.h"
 #include "Grade.h"
 #include "Manual.h"
@@ -88,6 +89,8 @@ static const char* exerciseNames[]={"Free drive","Reverse right around a corner"
 static Automatic gearbox;
 static HillAssist hill;
 static Grade support;
+static Visibility glass;
+static bool visibilityEffects=true,instrumentDetails=false,high=false,switches[7]={};
 static bool hillEnabled=false;
 static Cancel cancelSignal;
 static int resolution=1,cap=30,range=320,thermal=0;
@@ -120,7 +123,7 @@ static void saveSettings(){
        <<" "<<seatDepth<<" "<<monitorWidth<<" "<<monitorDistance<<" "<<streetLevel
        <<" "<<powerProfile<<" "<<autoPower<<" "<<killChord;
     for(int i=0;i<3;i++)out<<" "<<mirrorYaw[i]<<" "<<mirrorPitch[i];
-    out<<" "<<roadVolume<<" "<<trafficDensity()<<" "<<engineVolume<<"\n";
+    out<<" "<<roadVolume<<" "<<trafficDensity()<<" "<<engineVolume<<" "<<visibilityEffects<<" "<<instrumentDetails<<"\n";
     out.close();
     if(out)std::rename((path+".tmp").c_str(),path.c_str());
 }
@@ -146,6 +149,7 @@ static void loadSettings(){
         int density;
         if(in>>density&&density>=0&&density<=2)trafficDensity()=density;
         if(in>>engineVolume)engineVolume=clamp(engineVolume);
+        in>>visibilityEffects>>instrumentDetails;
         if(sideAngle==16&&sideField==23){sideAngle=Optics::sideYaw;sideField=Optics::sideFov;}
         resolution=std::max(0,std::min(3,resolution));cap=cap==60?60:30;
         range=std::max(220,std::min(800,range));feedback.detail=clamp(feedback.detail,0,.5);feedback.damping=clamp(feedback.damping,0,.6);
@@ -210,7 +214,9 @@ static void park(ActorPtr a){
     assist()={};filtered=0;App::GetOverlayWrapper()->showDashboardOverlays(false,a);
     auto e=a->ar_engine;
     e->setAutoMode(SimGearboxMode::MANUAL);
-    e->offStart();coach={};manual={};support={};
+    e->offStart();glass={};high=false;coach={};
+    if(replay&&std::getenv("SCHULE_RAIN")){glass.rain=glass.night=instrumentDetails=true;glass.wiper=2;}
+    manual={};support={};
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
@@ -677,6 +683,30 @@ bool drive(ActorPtr a,float frame){
     }
     e->setManualClutch(c.clutch);
     e->autoSetAcc(c.gas);
+    bool sweepSound=false;
+    if(!manualPause){
+        model.grip=glass.rain?.65f:1;
+        model.accessoryA=(a->getHeadlightsVisible()?10.f:0.f)+(a->getSideLightsVisible()?2.f:0.f)+
+            (e->hasContact()?float(glass.wiper!=0)*3+float(glass.demist)*8:0);
+        if(!replay){
+            auto input=App::GetInputEngine();
+            auto edge=[&](int i,OIS::KeyCode k){
+                bool held=input->isKeyDown(k),pressed=held&&!switches[i];switches[i]=held;return pressed;
+            };
+            if(edge(0,OIS::KC_W))glass.wiper=(glass.wiper+1)%4;
+            if(edge(1,OIS::KC_U))glass.washer=1.4f;
+            if(edge(2,OIS::KC_G))glass.demist=!glass.demist;
+            if(edge(3,OIS::KC_Z))a->toggleBlinkType(BLINK_WARN);
+            if(edge(4,OIS::KC_N))a->toggleHeadlights();
+            if(edge(5,OIS::KC_K))high=!high;
+            if(edge(6,OIS::KC_I)){
+                e->toggleContact();
+                if(!e->hasContact()&&e->isRunning())e->stopEngine();
+            }
+            a->setHighBeamsVisible((high&&a->getHeadlightsVisible())||input->isKeyDown(OIS::KC_F));
+        }
+        sweepSound=glass.step(dt,e->hasContact(),speed);
+    }
     bool crank=(c.buttons&Start)&&!e->isRunning()&&(e->getGear()==0||(c.clutch>=.95&&c.brake>=.2));
     static bool wasRunning=false;
     if(!manualPause&&wasRunning&&!e->isRunning()&&e->hasContact()){
@@ -715,7 +745,8 @@ bool drive(ActorPtr a,float frame){
     sounds.volume=cabin.volume*roadVolume;
     static int lastGear=0;
     static bool lastPark=true;
-    sounds.play(10,!manualPause&&crank&&(!model.active||model.available())?.31f:0,.75f+clamp(e->getRPM()/1200));
+    if(sweepSound)sounds.play(13,.25f,1);
+    sounds.play(10,!manualPause&&crank&&model.active&&model.available()?.31f:0,.75f+clamp(e->getRPM()/1200));
     sounds.play(11,!manualPause&&assist().abs>0&&c.brake>.1f?.24f:0,1);
     if(!manualPause&&lastPark!=a->getParkingBrake())sounds.play(12,.32f,1);
     lastPark=a->getParkingBrake();
@@ -1328,6 +1359,50 @@ void panel(){
         if(showMap&&std::getenv("SCHULE_CITY"))districtMap(bumper(a),forward);
         instruments(filtered,e->getRPM(),e->getGear(),e->isRunning(),a->getParkingBrake(),c);
         auto draw=ImGui::GetForegroundDrawList();
+        if(!chase&&visibilityEffects){
+            auto layer=ImGui::GetBackgroundDrawList();
+            if(glass.night){
+                int darkness=a->getHighBeamsVisible()?85:a->getHeadlightsVisible()?132:195;
+                layer->AddRectFilledMultiColor({0,0},size,IM_COL32(4,11,26,202),IM_COL32(4,11,26,202),
+                    IM_COL32(4,11,26,darkness),IM_COL32(4,11,26,darkness));
+            }else if(glass.glare&&forward.x>.6f){
+                layer->AddCircleFilled({size.x*(.5f+.5f*forward.z),size.y*.21f},size.y*.23f,IM_COL32(255,235,180,int(100*(forward.x-.6f))),40);
+            }
+            if(glass.fog>0)layer->AddRectFilled({0,0},size,IM_COL32(197,217,225,int(120*glass.fog)));
+            if(glass.water>0){
+                for(int i=1;i<=180;i++){
+                    float u=(i*313%997)*.001f,v=(i*163%991)*.001f;
+                    if(i>180*glass.water&&u>.08f&&u<.92f&&v>.18f)continue;
+                    float x=u*size.x,y=v*size.y;
+                    layer->AddLine({x,y},{x-1,y+5},IM_COL32(214,231,247,int(90*std::min(1.f,glass.water*8))),1.4f);
+                }
+            }
+            if(glass.phase>0&&std::abs(yaw)<45){
+                float angle=.16f+2.42f*std::sin(3.141593f*glass.phase);
+                for(float u:{.31f,.68f}){
+                    ImVec2 pivot{size.x*u,size.y};
+                    layer->AddLine(pivot,{pivot.x+size.y*.64f*std::cos(angle),size.y*(1-.64f*std::sin(angle))},IM_COL32(21,27,34,210),5);
+                }
+            }
+        }
+        if(instrumentDetails){
+            auto& m=e->driveModel;
+            bool test=e->hasContact()&&glass.check>0;
+            char state[260];
+            snprintf(state,sizeof state,"%s %s %s %s %s %s %s %s %s %s %s",
+                !e->hasContact()?"OFF":e->isRunning()?"RUN":m.cranking>0?"START":"ON",
+                test||(e->hasContact()&&!e->isRunning())?"BAT OIL":"",
+                test||!glass.belt?"BELT":"",a->getSideLightsVisible()?"P":"",
+                a->getHighBeamsVisible()?"HIGH":a->getHeadlightsVisible()?"LOW":"",
+                a->getFogLightsVisible()?"FOG":"",glass.rearFog?"REAR FOG":"",
+                a->getBlinkType()==BLINK_WARN?"HAZARD":"",glass.demist?"DEMIST":"",
+                m.cut?"LIMIT":"",m.stress>.1f?"RPM!":"");
+            draw->AddText({22,28},IM_COL32(255,219,141,255),state);
+            if(m.active){
+                snprintf(state,sizeof state,"~ %.0f °C   BAT %.0f%%   BRAKE %.0f%%   CL %.0f °C   WIPER %d",m.coolant.c,m.charge*100,m.pressure*100,m.plate.c,glass.wiper);
+                draw->AddText({22,50},IM_COL32_WHITE,state);
+            }
+        }
         if(e->driveModel.box.phase!=Transmission::Idle){
             char pending[40];snprintf(pending,sizeof pending,"→ %d",e->driveModel.box.target);
             draw->AddText(ImVec2(22,size.y*.38f),IM_COL32_WHITE,pending);
@@ -1399,6 +1474,22 @@ void panel(){
         if(thermal>=2)ImGui::TextUnformatted("Mac thermal pressure elevated. Check the current cap.");
         if(thermal==3)ImGui::TextUnformatted("Cooling down. Driving will pause until thermal pressure drops.");
         ImGui::Separator();
+        if(ImGui::TreeNode("Lights, weather and instruments")){
+            ImGui::Checkbox("Instrument details (estimated)",&instrumentDetails);
+            ImGui::Checkbox("Seat belt",&glass.belt);
+            ImGui::Checkbox("Visibility effects",&visibilityEffects);
+            ImGui::Checkbox("Rain and reduced tyre grip",&glass.rain);
+            ImGui::Checkbox("Night visibility preview",&glass.night);
+            ImGui::Checkbox("Low sun preview",&glass.glare);
+            ImGui::Checkbox("Demist [G]",&glass.demist);
+            ImGui::Combo("Wipers [W]",&glass.wiper,"Off\0Intermittent\0Slow\0Fast\0");
+            bool side=a->getSideLightsVisible(),fog=a->getFogLightsVisible();
+            if(ImGui::Checkbox("Parking lights",&side))a->setSideLightsVisible(side);
+            if(ImGui::Checkbox("Fog lights",&fog))a->setFogLightsVisible(fog);
+            ImGui::Checkbox("Rear fog request (panel only)",&glass.rearFog);
+            ImGui::TextWrapped("N dipped beam   K high beam   F flash   Z hazards   U wash   I ignition");
+            ImGui::TreePop();
+        }
         ImGui::Checkbox("Berganfahrhilfe (1.5 s, optional)",&hillEnabled);
         ImGui::Combo("Traffic density",&trafficDensity(),"Light\0Middle\0Crowded\0");
         ImGui::Checkbox("Automatic transmission",&automatic);

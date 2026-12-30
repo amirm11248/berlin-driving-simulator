@@ -1245,7 +1245,7 @@ bool Collisions::isInside(Ogre::Vector3 pos, collision_box_t *cbox, float border
 #ifdef ROR_FAHRSCHULE
 #include "training/Surface.h"
 #endif
-bool Collisions::groundCollision(node_t *node, float dt)
+bool Collisions::groundCollision(node_t *node, float dt, float tyreGrip)
 {
     Real v = App::GetGameContext()->GetTerrain()->getHeightAt(node->AbsPosition.x, node->AbsPosition.z);
     if (v > node->AbsPosition.y)
@@ -1255,7 +1255,7 @@ bool Collisions::groundCollision(node_t *node, float dt)
         if (!ogm) ogm = defaultgroundgm;
         Ogre::Vector3 normal = App::GetGameContext()->GetTerrain()->GetNormalAt(node->AbsPosition.x, v, node->AbsPosition.z);
 #ifdef ROR_FAHRSCHULE
-        float grip=School::gripScale(node->AbsPosition.x,node->AbsPosition.z);
+        float grip=std::min(tyreGrip,School::gripScale(node->AbsPosition.x,node->AbsPosition.z));
         if(grip<1){
             auto wet=*ogm;
             wet.ms*=grip;wet.mc*=grip;
