@@ -1,3 +1,4 @@
+#include "Instructor.h"
 #include "Grade.h"
 #include "Manual.h"
 #include "SchoolGame.h"
@@ -66,6 +67,10 @@ static float fov=65,seat=0,mirrorRate=15,turnRate=1.25f;
 static bool fullRange=true,automatic=false,hPattern=false;
 static Practice practice;
 static Review review;
+static Instructor coach;
+static int previousExercise=-1;
+static unsigned previousStalls=0;
+static float previousRollback=0;
 static Guide guide;
 static Drill drill;
 static int selectedDrill=0;
@@ -205,7 +210,7 @@ static void park(ActorPtr a){
     assist()={};filtered=0;App::GetOverlayWrapper()->showDashboardOverlays(false,a);
     auto e=a->ar_engine;
     e->setAutoMode(SimGearboxMode::MANUAL);
-    e->offStart();manual={};support={};
+    e->offStart();coach={};manual={};support={};
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
@@ -655,7 +660,7 @@ bool drive(ActorPtr a,float frame){
         if(!automatic&&e->isRunning()){
             auto hint=manual.update(dt,c,e->getGear(),speed,e->getRPM(),std::max(1.f,e->getIdleRPM()),
                 e->getRPM()-e->getInputShaftRPM(),e->trainingClutch.torque);
-            if(hint&&time>=until){warning=hint;until=time+2;}
+            if(!model.active&&hint&&time>=until){warning=hint;until=time+2;}
         }else manual={};
     }
     static unsigned seenReject=0;
@@ -766,7 +771,35 @@ bool drive(ActorPtr a,float frame){
             a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0,nearby().conflictId);
     }
     auto& scenario=encounterDrive();
-    if(!manualPause&&!replay&&(practice.kind||guide.mode||drill.selection||scenario.kind)){
+    if(!manualPause&&!automatic&&model.active){
+        EvidenceFrame frame;
+        frame.time=time-startTime;frame.energy=e->trainingClutchJ;frame.pedals=c;frame.x=p.x;frame.z=p.z;
+        frame.speed=speed;frame.rpm=e->getRPM();frame.slip=e->getRPM()-e->getInputShaftRPM();
+        frame.gear=e->getGear();frame.prior=model.box.prior;frame.target=model.box.target;frame.top=e->getNumGears();
+        frame.reason=model.box.failure;frame.rejected=model.box.rejected;frame.shifting=model.box.phase!=Transmission::Idle;
+        frame.capacity=e->trainingClutch.capacity;frame.torque=e->trainingTorqueNm;frame.temp=model.plate.c;
+        frame.pressure=model.pressure;
+        for(auto& rotor:model.rotor)frame.rotor=std::max(frame.rotor,rotor.c);
+        frame.key=e->hasContact();frame.running=e->isRunning();frame.park=a->getParkingBrake();
+        frame.grade=support.slope;frame.assist=hillEnabled&&hill.remaining>0;
+        frame.hits=hits;frame.conflict=nearby().conflictId>=0&&nearby().ttc>0&&nearby().ttc<1.5f;
+        frame.slipControl=assist().tc>0||assist().esc>0||assist().abs>0;
+        frame.blocked=(c.buttons&Start)&&!frame.running&&!crank;
+        frame.hot=(c.buttons&Start)&&!frame.running&&!model.available();
+        unsigned before=coach.count;
+        coach.update(frame);
+        for(unsigned n=before;n<coach.count;n++){
+            auto& event=coach.events[n%coach.events.size()];
+            auto& cue=cues[event.cue];
+            const char* text=guide.english?cue.en:cue.de;
+            if(replay)fprintf(stderr,"LESSON,%.3f,%s,%d,%.2f,%.2f,%.2f,%.2f\n",frame.time,cue.id,frame.gear,frame.rpm,frame.slip,frame.torque,frame.energy);
+            else{
+                review.note(frame.time,cue.priority,text);
+                if(guide.mode==1&&!frame.conflict&&time>=until){warning=text;until=time+2;}
+            }
+        }
+    }
+    if(!manualPause&&!replay&&(practice.kind||guide.mode||drill.selection||scenario.kind||model.active)){
         Snapshot snap{};
         snap.time=time-startTime;snap.x=p.x;snap.z=p.z;snap.fx=f.x;snap.fz=f.z;
         snap.speed=speed;snap.pedals=c;snap.gear=e->getGear();snap.hits=hits;snap.yaw=yaw;
@@ -807,7 +840,7 @@ bool drive(ActorPtr a,float frame){
         if(review.written<=1)lastHits=hits;
         if(hits>lastHits)review.note(snap.time,5,"Kontakt. Vor dem Rangieren den Fahrweg prüfen.");
         lastHits=hits;
-        if(e->trainingSlipSeconds>3)review.note(snap.time,2,"Kupplung lange im Schleifpunkt. Nach dem Anfahren ganz lösen.");
+        if(!model.active&&e->trainingSlipSeconds>3)review.note(snap.time,2,"Kupplung lange im Schleifpunkt. Nach dem Anfahren ganz lösen.");
         if(practice.kind==Practice::Hill&&practice.rollback>.3f)
             review.note(snap.time,3,"Zurückgerollt. Mit der Feststellbremse erneut anfahren.");
         if(rules().remaining>0){
@@ -1343,7 +1376,7 @@ void panel(){
         }
         const char* blink=a->getBlinkType()==BLINK_LEFT?"<<<":a->getBlinkType()==BLINK_RIGHT?">>>":"";
         draw->AddText(ImGui::GetFont(),18,{24,size.y-32},IM_COL32_WHITE,"M   Settings     V   Camera     B   Rear     J / L   Signals");
-        draw->AddText(ImGui::GetFont(),21,{24,size.y-62},IM_COL32(255,208,112,255),previous<until?warning:blink);
+        draw->AddText(ImGui::GetFont(),21,{24,size.y-62},IM_COL32(255,208,112,255),previous<until&&guide.mode!=2?warning:blink);
         return;
     }
     ImGui::SetNextWindowPos(ImVec2(36,manualPause?64:48));
@@ -1418,6 +1451,28 @@ void panel(){
                 if(drill.selection)ImGui::TextWrapped("%s",drill.text());
                 ImGui::Combo("Exercise",&exercise,exerciseNames,8);
             }
+            if(ImGui::TreeNode(guide.english?"Manual driving review":"Schalttraining auswerten")){
+                ImGui::Text(guide.english?"Stalls %u   Starts %u   Rejections %u":"Abgewürgt %u   Starts %u   Abgewiesen %u",coach.stalls,coach.starts,coach.failed);
+                ImGui::Text(guide.english?"Rollback %.2f m   Restart %.1f s   Peak jerk %.1f m/s³":"Rückrollen %.2f m   Neustart %.1f s   Ruck %.1f m/s³",coach.peakRollback,coach.recovery,coach.peakJerk);
+                if(previousExercise==exercise)ImGui::Text(guide.english?"Previous attempt   %u stalls   %.2f m rollback":"Letzter Versuch   %u abgewürgt   %.2f m Rückrollen",previousStalls,previousRollback);
+                for(unsigned n=0;n<std::min(64u,coach.count);n++){
+                    auto& event=coach.events[(coach.count-n-1)%64];
+                    auto& frame=event.at;
+                    auto& cue=cues[event.cue];
+                    ImGui::TextWrapped("%s  %.1f s   %s",cue.id,frame.time,guide.english?cue.en:cue.de);
+                    ImGui::TextDisabled("%.1f km/h   %.0f rpm   %.0f Nm   %.1f kJ   %.0f °C",frame.speed,frame.rpm,frame.torque,frame.energy*.001,frame.temp);
+                }
+                if(ImGui::Button(guide.english?"Export CSV":"CSV speichern")){
+                    std::ofstream out(settingsPath()+".manual.csv");
+                    out<<"schema,id,start_s,end_s,x,z,grade,gas,brake,clutch,prior,gear,target,rpm,slip_rpm,capacity_Nm,torque_Nm,J,C,pressure,kmh,mss,jerk,traction,hill,reason,severity,confidence,restart_s\n";
+                    for(unsigned i=coach.count>64?coach.count-64:0;i<coach.count;i++){
+                        auto& event=coach.events[i%64];auto& r=event.at;
+                        out<<"1,"<<cues[event.cue].id<<','<<event.start<<','<<event.end<<','<<r.x<<','<<r.z<<','<<r.grade<<','<<r.pedals.gas<<','<<r.pedals.brake<<','<<r.pedals.clutch<<','<<r.prior<<','<<r.gear<<','<<r.target<<','<<r.rpm<<','<<r.slip<<','<<r.capacity<<','<<r.torque<<','<<r.energy<<','<<r.temp<<','<<r.pressure<<','<<r.speed<<','<<r.acc<<','<<r.jerk<<','<<r.slipControl<<','<<r.assist<<','<<r.reason<<','<<cues[event.cue].priority<<','<<event.confidence<<','<<event.recovered<<'\n';
+                    }
+                }
+                if(ImGui::Button(guide.english?"Clear manual history":"Schaltverlauf löschen"))coach={};
+                ImGui::TreePop();
+            }
             if(review.written&&ImGui::TreeNode("Auswertung und Wiederholung")){
                 for(auto& note:review.top)if(note.priority){
                     int index=int(&note-review.top);
@@ -1478,6 +1533,10 @@ void panel(){
                 if(ImGui::Button(exercise?"Start / retry exercise":"Clear exercise")){
                     auto center=bumper(a)-forward*2.27f;
                     review.clear();reviewing=false;drill={};instruction="";
+                    if(practice.kind&&practice.kind==exercise){
+                        previousExercise=exercise;previousStalls=coach.stalls;previousRollback=coach.peakRollback;
+                    }
+                    coach={};
                     practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
                     practice.target=targetBay;
                     if(exercise==Practice::Hill){
