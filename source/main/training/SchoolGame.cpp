@@ -93,7 +93,12 @@ static void graphics(){
 static std::string settingsPath(){return std::string(std::getenv("HOME"))+"/RigsOfRods/drive-v2.txt";}
 static void saveSettings(){
     if(replay&&!std::getenv("SCHULE_PREF_TEST"))return;
-    std::ofstream out(settingsPath());
+    const auto path=settingsPath();
+    if(!std::ifstream(path+".original")){
+        std::ifstream existing(path);
+        if(existing)std::ofstream(path+".original")<<existing.rdbuf();
+    }
+    std::ofstream out(path+".tmp");
     out<<seat<<" "<<fov<<" "<<showMirrors<<" "<<mirrorRate<<" "<<showMap<<" "
        <<cabin.volume<<" "<<turnRate<<" "<<rules().enabled<<" "<<fullRange<<" "<<feedback.gain<<" "<<feedback.enabled<<" "<<feedback.detail<<" "<<feedback.damping
        <<" "<<automatic<<" "<<hPattern<<" "<<resolution<<" "<<cap<<" "<<range<<" "<<sideAngle<<" "<<sideField<<" "<<centerField
@@ -101,6 +106,8 @@ static void saveSettings(){
        <<" "<<powerProfile<<" "<<autoPower<<" "<<killChord;
     for(int i=0;i<3;i++)out<<" "<<mirrorYaw[i]<<" "<<mirrorPitch[i];
     out<<" "<<roadVolume<<"\n";
+    out.close();
+    if(out)std::rename((path+".tmp").c_str(),path.c_str());
 }
 static void loadSettings(){
     if(replay&&!std::getenv("SCHULE_PREF_TEST"))return;
@@ -286,6 +293,22 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
     if(t>=5&&t<6.4){
         if(!std::strcmp(mode,"right"))v.steer=.24f;
         if(!std::strcmp(mode,"left"))v.steer=-.24f;
+    }
+    if(!std::strcmp(mode,"reverse-pad")){
+        v.buttons=t<2?Start:t<2.8?Reverse:t<3?Park:0;
+        v.brake=t<3.1||t>9?.75f:0;
+        v.clutch=t>9?1:clamp(1-(t-3.1f)*.38f);
+        v.gas=t>3.1&&t<8?.23f:0;
+        return v;
+    }
+    if(!std::strcmp(mode,"brake")){
+        static float target=std::getenv("SCHULE_KMH")?std::atof(std::getenv("SCHULE_KMH")):30;
+        static bool stopping=false;
+        if(t>3.5)v.gas=target>30?.95f:.48f;
+        if(target>30&&t>=6&&t<6.45f){v.clutch=1;v.gas=0;if(t>6.1f)v.buttons=Up;}
+        if(speed>=target)stopping=true;
+        if(stopping){v.gas=0;v.brake=1;v.clutch=1;v.buttons=0;}
+        return v;
     }
     if(!std::strcmp(mode,"open")){
         if(t>=2.5f){
@@ -1198,6 +1221,17 @@ void panel(){
                 sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;
             }
             ImGui::TreePop();
+        }
+        if(!replay&&std::ifstream(settingsPath()+".original")&&ImGui::Button("Restore pre-upgrade preferences")){
+            shutdown();
+            std::ifstream backup(settingsPath()+".original");
+            std::ofstream restore(settingsPath()+".tmp");
+            restore<<backup.rdbuf();restore.close();
+            if(restore&&std::rename((settingsPath()+".tmp").c_str(),settingsPath().c_str())==0){
+                powerProfile=0;autoPower=false;roadVolume=seatDepth=0;streetLevel=1;
+                for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
+                loadSettings();
+            }
         }
         if(ImGui::Button("Restore driving defaults")){
             for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;

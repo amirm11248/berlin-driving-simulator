@@ -1,1 +1,141 @@
-{"city-active": {"mode": "route", "route": [[580, 190.25], [569, 190.25], [451, 190.25], [446.35, 195], [446.35, 314], [452, 321.6], [824, 321.6], [833.6, 315], [833.6, 197], [828, 190.25]]}, "intersection": {"mode": "route", "route": [[708, 190.25], [698, 190.25], [454, 190.25], [442, 190.25], [326, 190.25]]}, "flat-pad": {"mode": "open", "pad": "accord"}, "surface-lane": {"mode": "open", "pad": "accord", "fixture": "surface"}, "hill-grid": {"mode": "open", "pad": "accord", "fixture": "grade"}, "tram": {"mode": "rails", "pos": "1086.35 2 1080", "rot": "90"}, "garage": {"mode": "gears", "pos": "1024 2 640", "rot": "180"}}
+{
+  "city-active": {
+    "mode": "route",
+    "route": [
+      [
+        580,
+        190.25
+      ],
+      [
+        569,
+        190.25
+      ],
+      [
+        451,
+        190.25
+      ],
+      [
+        446.35,
+        195
+      ],
+      [
+        446.35,
+        314
+      ],
+      [
+        452,
+        321.6
+      ],
+      [
+        824,
+        321.6
+      ],
+      [
+        833.6,
+        315
+      ],
+      [
+        833.6,
+        197
+      ],
+      [
+        828,
+        190.25
+      ]
+    ]
+  },
+  "intersection": {
+    "mode": "route",
+    "route": [
+      [
+        708,
+        190.25
+      ],
+      [
+        698,
+        190.25
+      ],
+      [
+        580,
+        190.25
+      ],
+      [
+        569,
+        190.25
+      ],
+      [
+        451,
+        190.25
+      ],
+      [
+        446.35,
+        195
+      ],
+      [
+        446.35,
+        314
+      ],
+      [
+        452,
+        321.6
+      ],
+      [
+        824,
+        321.6
+      ],
+      [
+        833.6,
+        315
+      ],
+      [
+        833.6,
+        197
+      ],
+      [
+        828,
+        190.25
+      ]
+    ]
+  },
+  "flat-pad": {
+    "mode": "open",
+    "pad": "accord"
+  },
+  "surface-lane": {
+    "mode": "open",
+    "pad": "accord",
+    "fixture": "surface"
+  },
+  "hill-grid": {
+    "mode": "open",
+    "pad": "accord",
+    "fixture": "grade"
+  },
+  "tram": {
+    "mode": "rails",
+    "pos": "1086.35 2 1080",
+    "rot": "90"
+  },
+  "garage": {
+    "mode": "open",
+    "pos": "1024 2 640",
+    "rot": "180"
+  },
+  "compact": {
+    "mode": "open",
+    "pad": "compact"
+  },
+  "roundabout": {
+    "mode": "open",
+    "pos": "449.6 2 416",
+    "rot": "90"
+  },
+  "brake": {
+    "mode": "brake",
+    "pad": "accord"
+  },
+  "reverse": {
+    "mode": "reverse-pad",
+    "pad": "accord"
+  }
+}

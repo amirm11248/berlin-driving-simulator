@@ -41,6 +41,9 @@ def summarize(rows,cap,seconds,points):
         energy_j=None)
 
 p=argparse.ArgumentParser()
+for option in ('timing','cells','deadlines','wet','sweep','downhill'):
+    p.add_argument('--'+option,action='store_true')
+p.add_argument('--kmh',type=int,choices=[10,30,50],default=30)
 p.add_argument('--compare',nargs=2)
 p.add_argument('--scenario',choices=fixtures,default='city-active')
 p.add_argument('--seed',type=int,default=421)
@@ -51,9 +54,21 @@ p.add_argument('--label',default='run')
 p.add_argument('--self-test',action='store_true')
 p.add_argument('--grade',type=int,choices=[0,3,6,10,15],default=6)
 a=p.parse_args()
+def braking(rows,shaft,kmh):
+    start=next(i for i,s in enumerate(shaft) if s[0]>2.6 and s[9]>.99)
+    finish=next(i for i in range(start+1,len(rows)) if abs(rows[i][4])<.2)
+    a,b=rows[start],rows[finish]
+    return dict(onset_kmh=a[4],matched=abs(a[4]-kmh)<1.5,
+        metres=math.hypot(b[2]-a[2],b[3]-a[3]),seconds=b[0]-a[0],
+        heading_deg=math.degrees(math.atan2(a[12]*b[14]-a[14]*b[12],a[12]*b[12]+a[14]*b[14])),
+        decel_mps2=[(r[4]-s[4])/3.6/(s[0]-r[0]) for r,s in zip(rows[start:finish],rows[start+1:finish+1]) if s[0]>r[0]])
 if a.self_test:
     rows=[[i/30,i/30,i/5,0,20,i//30,0,0,0] for i in range(301)]
     assert summarize(rows,30,10,4)['valid'] and not summarize(rows,30,10,11)['valid']
+    trial=[row+[0,0,0,1,0,0] for row in rows]
+    trial[-1][4]=0
+    data=braking(trial,[r[:9]+[int(i>=150)] for i,r in enumerate(trial)],20)
+    assert data['matched'] and data['metres']==30 and data['seconds']==5
     print('PASS benchmark pacing and checkpoint rejection')
     sys.exit()
 if a.compare:
@@ -73,6 +88,10 @@ env.update(SCHULE_TEST=f['mode'],SCHULE_FPS=str(a.cap),SCHULE_SEED=str(a.seed),
            SCHULE_SECONDS=str(seconds),SCHULE_GRADE=str(a.grade))
 for key in ['pad','fixture','rot','pos']:
     if key in f:env['SCHULE_'+key.upper()]=f[key]
+for key in ('timing','cells','deadlines','wet','sweep'):
+    if getattr(a,key):env['SCHULE_'+key.upper()]='1'
+env['SCHULE_KMH']=str(a.kmh)
+if a.downhill:env['SCHULE_ROT']='0'
 if route:
     target=file.with_suffix('.route')
     target.write_text('\n'.join(f'{x} {z}' for x,z in route))
@@ -84,10 +103,31 @@ with log.open('w') as stream:
 with log.open(errors='replace') as stream:
     rows=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('BENCH,')]
 report=summarize(rows,a.cap,seconds,len(route))
+with log.open(errors='replace') as stream:
+    shaft=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('SHAFT,')]
+if len(shaft)!=len(rows):sys.exit('Incomplete synchronized controls')
+report.update(peak_rpm=max(s[3] for s in shaft),clutch_j=shaft[-1][6],
+              stalled=any(s[3]<100 and s[0]>4 for s in shaft))
+if a.scenario=='brake':
+    report['braking']=braking(rows,shaft,a.kmh)
+    report['valid'] &= report['braking']['matched']
+if a.scenario=='hill-grid':
+    release=next(i for i,r in enumerate(rows) if r[0]>=2.6)
+    report['rollback_m']=max(0,max((r[2]-rows[release][2])*(-1 if a.downhill else 1) for r in rows[release:]))
+report['options']={k:getattr(a,k) for k in ('cells','deadlines','timing')}
+regions={}
+with log.open(errors='replace') as stream:
+    for line in stream:
+        if line.startswith('REGION,'):
+            _,name,stamp,value,*_=line.split(',')
+            if name not in ('input','window','play'):
+                regions.setdefault(name,[]).append(float(value))
+        if line.startswith('TRACE_DROPS,'):report['dropped']=int(line.split(',')[1])
+report['region_ms']={k:stats(v) for k,v in regions.items()}
 def capture(*cmd):
     return subprocess.run(cmd,text=True,capture_output=True,cwd=here).stdout.strip()
 report.update(schema=1,commit=capture('git','rev-parse','HEAD'),conditions=dict(
-    scenario=a.scenario,fixture=f,seed=a.seed,cap=a.cap,seconds=seconds,grade=a.grade,
+    scenario=a.scenario,fixture=f,kmh=a.kmh,wet=a.wet,sweep=a.sweep,downhill=a.downhill,seed=a.seed,cap=a.cap,seconds=seconds,grade=a.grade,
     machine=platform.platform(),hardware=capture('sysctl','-n','hw.model','hw.memsize','machdep.cpu.brand_string'),
     display=capture('system_profiler','SPDisplaysDataType'),power=capture('pmset','-g','custom'),
     source=capture('pmset','-g','batt').splitlines()[0]))
