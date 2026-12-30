@@ -30,7 +30,10 @@ struct District{
         if(hit)solid(a,{w,h,d});
     }
     Ogre::ManualObject* detail[5]={};
+    Ogre::SceneManager* cells=nullptr;
+    Ogre::ManualObject* tiles[5][5][5]={};
     void start(Ogre::SceneManager* scene){
+        if(std::getenv("SCHULE_CELLS"))cells=scene;
         for(int i=0;i<5;i++){
             std::string name="Block"+std::to_string(i);
             auto pass=surface(name.c_str())->getTechnique(0)->getPass(0);
@@ -43,6 +46,7 @@ struct District{
                 pass->setTextureFiltering(Ogre::TFO_TRILINEAR);
                 if(i>=3)pass->setAlphaRejectSettings(Ogre::CMPF_GREATER,100);
             }
+            if(cells)continue;
             detail[i]=scene->createManualObject(name);
             detail[i]->begin(name);
             scene->getRootSceneNode()->createChildSceneNode()->attachObject(detail[i]);
@@ -50,6 +54,15 @@ struct District{
     }
     void image(int id,V o,V u,V v,float left,float top,float w,float h,C tint){
         auto m=detail[id];
+        if(cells){
+            auto& tile=tiles[id][std::max(0,std::min(4,int(o.x/256)))][std::max(0,std::min(4,int(o.z/256)))];
+            if(!tile){
+                tile=cells->createManualObject();
+                tile->begin("Block"+std::to_string(id));
+                cells->getRootSceneNode()->createChildSceneNode()->attachObject(tile);
+            }
+            m=tile;
+        }
         unsigned k=m->getCurrentVertexCount();
         for(int i=0;i<4;i++){
             float a=(i==1||i==2),b=i>=2;
@@ -482,7 +495,8 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         District district(mesh,land);
         district.start(scene);
         district.build(scene);
-        for(auto part:district.detail)part->end();
+        for(auto part:district.detail)if(part)part->end();
+        for(auto& material:district.tiles)for(auto& row:material)for(auto part:row)if(part)part->end();
         mesh->end();
         scene->getRootSceneNode()->createChildSceneNode()->attachObject(mesh);
         clock=0;walkers.clear();
@@ -520,6 +534,9 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         }
     }
     Ogre::ManualObject* mesh;
+    static bool paused=false;
+    if(dt==0&&paused&&scene->hasManualObject("Verkehr"))return;
+    paused=dt==0;
     if(!scene->hasManualObject("Verkehr")){
         mesh=scene->createManualObject("Verkehr");
         mesh->setDynamic(true);
