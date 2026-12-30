@@ -32,7 +32,7 @@ def summarize(rows,cap,seconds,points):
         distance+=math.hypot(b[2]-a[2],b[3]-a[3])
         if abs(a[4])>1: moving+=dt
     passed=int(rows[-1][5])
-    valid=distance>2 and (not points or (passed>=points and moving>wall*.5 and rows[-1][8]<30))
+    valid=distance>2 and (not points or (passed>=points and moving>wall*.5 and max(r[8] for r in rows)<60 and not rows[-1][6]))
     return dict(valid=valid,startup_ms=stats(intervals[:split]),frame_ms=stats(ms),
         worst_ms=sorted(ms,reverse=True)[:10],fps=len(ms)/wall,missed=sum(t>1100/cap for t in ms),
         over50_min=sum(t>50 for t in ms)*60/wall,over100_min=sum(t>100 for t in ms)*60/wall,
@@ -46,6 +46,8 @@ for option in ('grid','timing','cells','deadlines','wet','sweep','downhill'):
 p.add_argument('--hold',choices=['foot','park','assist'],default='foot')
 p.add_argument('--kmh',type=int,choices=[10,30,50],default=30)
 p.add_argument('--compare',nargs=2)
+p.add_argument('--energy-j',type=float,help='External measurement covering this entire drive, joules')
+p.add_argument('--ambient-c',type=float)
 p.add_argument('--scenario',choices=fixtures,default='city-active')
 p.add_argument('--seed',type=int,default=421)
 p.add_argument('--minutes',type=float)
@@ -122,19 +124,39 @@ if a.scenario=='hill-grid':
     report['peak_jerk_mps3']=max((abs(b-a)/(u-t) for a,b,t,u in zip(accel,accel[1:],times,times[1:]) if u>t),default=None)
     report['rollback_m']=max(0,max((r[2]-rows[release][2])*(-1 if a.downhill else 1) for r in rows[release:]))
 report['options']={k:getattr(a,k) for k in ('grid','cells','deadlines','timing')}
+if a.energy_j is not None:
+    if not math.isfinite(a.energy_j) or a.energy_j<=0:sys.exit('invalid energy measurement')
+    report.update(energy_j=a.energy_j,j_per_min=a.energy_j*60/(rows[-1][1]-rows[0][1]),
+                  j_per_km=a.energy_j*1000/report['metres'] if report['metres']>0 else None)
 regions={}
+display=None
+damage=0
+windows=[]
 with log.open(errors='replace') as stream:
     for line in stream:
+        if line.startswith('DISPLAY,'):
+            display=list(map(float,line.split(',')[1:]))
+        if line.startswith('MECH,'):damage=max(damage,int(line.split(',')[2]))
+        if line.startswith('WINDOW,'):windows.append(list(map(float,line.split(',')[1:])))
         if line.startswith('REGION,'):
             _,name,stamp,value,*_=line.split(',')
             if name not in ('input','window','play'):
                 regions.setdefault(name,[]).append(float(value))
         if line.startswith('TRACE_DROPS,'):report['dropped']=int(line.split(',')[1])
+if not display:sys.exit('Missing display summary')
+report.update(broken=damage,max_mirror_intervals_s=display[3:6],lost_windows=display[6])
+report['valid'] &= not damage and min(display[3:6])>0
+if windows:
+    report.update(clipped=sum(w[10] for w in windows)/len(windows),
+                  slew_limited=sum(w[11] for w in windows)/len(windows),
+                  absolute_channels={k:stats([abs(w[i]) for w in windows]) for k,i in
+                     [('rack_raw',3),('rack',6),('road',7),('damping',8),('command',9)]})
 report['region_ms']={k:stats(v) for k,v in regions.items()}
 def capture(*cmd):
     return subprocess.run(cmd,text=True,capture_output=True,cwd=here).stdout.strip()
 report.update(schema=1,commit=capture('git','rev-parse','HEAD'),conditions=dict(
     scenario=a.scenario,fixture=f,hold=a.hold,kmh=a.kmh,wet=a.wet,sweep=a.sweep,downhill=a.downhill,seed=a.seed,cap=a.cap,seconds=seconds,grade=a.grade,
+    ambient_c=a.ambient_c,window_and_mirror_rate=display[:3],
     machine=platform.platform(),hardware=capture('sysctl','-n','hw.model','hw.memsize','machdep.cpu.brand_string'),
     display=capture('system_profiler','SPDisplaysDataType'),power=capture('pmset','-g','custom'),
     source=capture('pmset','-g','batt').splitlines()[0]))

@@ -137,7 +137,7 @@ static void loadSettings(){
         cabin.volume=clamp(cabin.volume);turnRate=clamp(turnRate,.5,3);
     }
 }
-static double nextMirror=0;
+static double nextMirror=0,lastMirror[3]={},oldestMirror[3]={};
 static float filtered=0;
 static Controls c;
 
@@ -347,6 +347,11 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         v.steer=clamp(angle*1.6f,-1,1);
         float desired=std::abs(angle)>.15f||target.length()<15?10:21;
         auto& traffic=nearby();
+        V junction(64+128*std::round((position.x-64)/128),0,64+128*std::round((position.z-64)/128));
+        float distance=(junction-position).dotProduct(direction)-10;
+        if(traffic.phase>=0&&mustStop(Phase(traffic.phase),distance,speed/3.6f))
+            desired=std::min(desired,3.6f*approach(desired/3.6f,distance-.4f));
+        if(traffic.ttc<1.4f)desired=0;
         for(int i=0;i<traffic.count;i++){
             auto& car=traffic.cars[i];
             auto delta=car.center-position;
@@ -355,7 +360,7 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         }
         v.gas=clamp((desired-speed)*.065f,0,.45f);
         v.brake=clamp((speed-desired)*.08f,0,.65f);
-        if(desired==0){v.brake=.6f;v.clutch=1;}
+        if(desired<.25f){v.brake=.6f;v.clutch=1;}
         else if(t>5)v.clutch=clamp(.65f-speed*.1f);
         return v;
     }
@@ -406,7 +411,7 @@ bool drive(ActorPtr a,float frame){
         return true;
     }
     active=true;
-    if(!manualPause&&!replay)budget.update(frame,powerProfile==3?60:powerProfile==0?cap:30,thermal);
+    if(!manualPause&&!replay)budget.update(frame,std::max(1,App::gfx_fps_limit->getInt()),thermal);
     accord=a->ar_filename=="accord.truck";
     if(actor!=a->getInstanceId()||rackBus().owner!=a->getInstanceId()){
         auto hub=[&](int i){
@@ -724,7 +729,13 @@ bool drive(ActorPtr a,float frame){
             fprintf(stderr,"BENCH,%.6f,%.9f,%.4f,%.4f,%.3f,%d,%u,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f\n",
                 time-startTime,now(),p.x,p.z,speed,checkpoints,hits,thermal,time-startTime-lastGate,
                 eye.x,eye.y,eye.z,look.x,look.y,look.z);
-            if(time-startTime>std::atof(seconds))App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
+            if(time-startTime>std::atof(seconds)){
+                auto window=App::GetAppContext()->GetRenderWindow();
+                fprintf(stderr,"DISPLAY,%u,%u,%.1f,%.6f,%.6f,%.6f,%llu\n",
+                    unsigned(window->getWidth()),unsigned(window->getHeight()),mirrorRate,
+                    oldestMirror[0],oldestMirror[1],oldestMirror[2],(unsigned long long)rackBus().drops.load());
+                App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
+            }
         }else if(time-startTime>(!std::strcmp(std::getenv("SCHULE_TEST"),"gears")?7:!std::strcmp(std::getenv("SCHULE_TEST"),"endurance")?600:!std::strcmp(std::getenv("SCHULE_TEST"),"hold")?90:22))App::GetGameContext()->PushMessage(Message(MSG_APP_SHUTDOWN_REQUESTED));
     }
     return true;
@@ -750,6 +761,9 @@ void camera(){
             m.camera->setDirection((rear-Vector3::UNIT_Y*std::tan(((sign?Optics::sidePitch:Optics::centerPitch)+mirrorPitch[i])*Optics::rad)).normalisedCopy());
             Region mirrorRegion(i==0?"mirror_center":i==1?"mirror_left":"mirror_right");
             m.target->update();
+            double displayed=now();
+            if(lastMirror[i]>0)oldestMirror[i]=std::max(oldestMirror[i],displayed-lastMirror[i]);
+            lastMirror[i]=displayed;
         }
     }
     Region mainView("main_camera");
@@ -925,6 +939,9 @@ static void setup(){
         }else if(calibrated&&ImGui::Button("Use G920")){
             direct=true;pause();feedback.close();
         }
+        if(ImGui::Button("Reset calibration in memory")){
+            shutdown();wheel.calibration={};step=0;draft={};direct=false;calibrated=false;
+        }
         if(ImGui::Button("Calibrate wheel")){
             feedback.close();step=0;draft={};
         }
@@ -979,6 +996,10 @@ static void setup(){
         ImGui::TextUnformatted("Calibration complete");
         if(ImGui::Button("Save and use calibration")){
             auto path=profile();
+            if(!std::ifstream(path+".original")){
+                std::ifstream existing(path);
+                if(existing)std::ofstream(path+".original")<<existing.rdbuf();
+            }
             std::ofstream out(path+".tmp");
             out<<2<<' '<<draft.left<<' '<<draft.center<<' '<<draft.right<<' '<<draft.noise<<' '<<draft.limited;
             for(int i=0;i<3;i++)out<<' '<<draft.rest[i]<<' '<<draft.end[i];
