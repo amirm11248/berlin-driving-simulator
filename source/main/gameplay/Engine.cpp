@@ -434,6 +434,21 @@ void Engine::UpdateEngine(float dt, int doUpdate)
         }
     }
 
+    bool fuel=m_cur_engine_rpm<m_engine_max_rpm*1.25f;
+    bool stall=m_cur_engine_rpm<m_engine_stall_rpm;
+    bool crank=m_starter;
+#ifdef ROR_FAHRSCHULE
+    auto& model=driveModel;
+    if(model.active){
+        if(!(dt>0&&dt<=.01f))return;
+        model.tick(dt,m_cur_engine_rpm,6800,m_engine_is_running,m_starter,m_contact,acc,m_actor->ar_brake);
+        fuel=!model.cut;
+        stall=model.low>.055f;
+        crank=m_starter&&model.available()&&model.cranking>.06f;
+        acc*=std::clamp(m_cur_engine_rpm/650.f,.2f,1.f)*(1-.25f*model.stress);
+        m_cur_engine_torque=0;
+    }
+#endif
     // update engine speed
     float totaltorque = 0.0f;
 
@@ -453,7 +468,7 @@ void Engine::UpdateEngine(float dt, int doUpdate)
         totaltorque -= 8.0f * m_hydropump_state / (m_cur_engine_rpm * 0.105f * dt);
     }
 
-    if (m_engine_is_running && m_contact && m_cur_engine_rpm < (m_engine_max_rpm * 1.25f))
+    if (m_engine_is_running && m_contact && fuel)
     {
         m_cur_engine_torque = getEnginePower() * acc;
         totaltorque += m_cur_engine_torque;
@@ -462,7 +477,7 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     // engine stall
     if (!m_engine_is_electric)
     {
-        if (m_engine_is_running && m_cur_engine_rpm < m_engine_stall_rpm)
+        if (m_engine_is_running && stall)
         {
             this->stopEngine();
         }
@@ -480,7 +495,7 @@ void Engine::UpdateEngine(float dt, int doUpdate)
         {
             if (m_cur_engine_rpm < m_engine_idle_rpm)
             {
-                if (m_starter)
+                if (crank)
                 {
                     totaltorque += m_engine_torque * exp(-2.7f * m_cur_engine_rpm / m_engine_idle_rpm) - m_braking_torque;
                 }
@@ -507,12 +522,24 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     static const bool school = std::getenv("FAHRSCHULE") && !std::getenv("SCHULE_STOCK_CLUTCH");
     const auto car=school?School::vehicle(m_actor->ar_filename):School::Vehicle{};
     trainingClutch={};
+    if(model.active){
+        float inertia=2*car.wheelMass*car.radius*car.radius;
+        m_cur_gear=model.box.step(dt,m_cur_gear,m_cur_gear?getInputShaftRPM():m_cur_wheel_revolutions,
+            car.clutch.capacity(m_cur_clutch)*model.factor(),inertia,m_cur_engine_rpm);
+        model.locked=false;
+    }
     if (school && m_cur_gear && car.supported(m_actor->getNodeCount(),m_actor->ar_num_wheels) && m_auto_mode == SimGearboxMode::MANUAL)
     {
         const float ratio = m_gear_ratios[m_cur_gear + 1];
         const float input=getInputShaftRPM();
+        auto curve=car.clutch;
+        if(model.active)curve.capacityNm*=model.factor();
         trainingClutch=School::clutchSample(m_cur_clutch,m_cur_engine_rpm,input,ratio,m_engine_inertia,
-            2.f*car.wheelMass*car.radius*car.radius,dt,car.clutch);
+            2.f*car.wheelMass*car.radius*car.radius,dt,curve);
+        if(model.active){
+            model.locked=trainingClutch.capacity>0&&std::abs(trainingClutch.request)<trainingClutch.capacity&&std::abs(m_cur_engine_rpm-input)<10;
+            model.heatW=School::heatJ(trainingClutch.torque,m_cur_engine_rpm-input,1);
+        }
         trainingTorqueNm=trainingClutch.torque;
         m_cur_clutch_torque=ratio*trainingTorqueNm;
         trainingClutchJ+=School::heatJ(trainingTorqueNm,m_cur_engine_rpm-input,dt);
@@ -945,6 +972,9 @@ float Engine::getSmoke()
 
 float Engine::getTorque()
 {
+#ifdef ROR_FAHRSCHULE
+    if(driveModel.active)return m_cur_clutch_torque+driveModel.box.reaction;
+#endif
     return m_cur_clutch_torque;
 }
 
@@ -1045,6 +1075,9 @@ void Engine::startEngine()
 
 void Engine::offStart()
 {
+#ifdef ROR_FAHRSCHULE
+    driveModel={};trainingIdle={};trainingClutchJ=0;trainingTorqueNm=trainingSlipSeconds=0;
+#endif
     m_air_pressure = 0.0f;
     m_autoselect = MANUALMODE;
     m_contact = false;

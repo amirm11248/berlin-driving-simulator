@@ -43,10 +43,13 @@ if path.stem=='reverse':
     sys.exit(0)
 if path.stem=='gears':
     from itertools import groupby
-    gears=[g for g,_ in groupby(r['gear'] for r in rows)]
+    phases=[line.split(',') for line in path.read_text(errors='replace').splitlines() if line.startswith('DRIVE,')]
+    assert len(phases)==len(rows)
+    assert all(int(p[2])==0 for p in phases if int(p[4]) in (2,3))
+    gears=[g for g,_ in groupby(int(p[2]) for p in phases if int(p[4])==0)]
     assert gears==[0,1,2,3,2,1,0,-1,0],gears
     assert all(r['gear']==0 for r in rows if r['seconds']<1.49)
-    print("PASS real Engine::shiftTo",gears)
+    print("PASS settled RoR gears",gears)
     sys.exit(0)
 if path.stem in ('left','right'):
     sign=1 if path.stem=='right' else -1

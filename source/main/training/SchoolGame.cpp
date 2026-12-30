@@ -73,7 +73,7 @@ static Budget budget;
 static int powerProfile=0;
 static bool autoPower=false,reviewing=false;
 static float seatDepth=0,mirrorYaw[3]={},mirrorPitch[3]={},monitorWidth=53,monitorDistance=65;
-static float streetLevel=1,reviewTime=0,roadVolume=0;
+static float streetLevel=1,reviewTime=0,roadVolume=.32f;
 static const char* instruction="";
 static int reviewView=1;
 static bool slowPlay=false;
@@ -202,7 +202,7 @@ static void park(ActorPtr a){
     assist()={};filtered=0;App::GetOverlayWrapper()->showDashboardOverlays(false,a);
     auto e=a->ar_engine;
     e->setAutoMode(SimGearboxMode::MANUAL);
-    e->offStart();
+    e->offStart();manual={};
     a->ar_parking_brake=true;
     a->ar_brake=1;
     actor=a->getInstanceId();
@@ -425,6 +425,13 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
 static void manualShift(ActorPtr a,int next,Controls c,double time,bool stick){
     auto e=a->ar_engine;
     if(next==e->getGear()||next< -1||next>e->getNumGears())return;
+    if(e->driveModel.active){
+        auto& m=e->driveModel;
+        m.box.request(e->getGear(),next,next?e->getGearRatio(next)*e->getDiffRatio():0,
+            e->hubRPM(),speed,c.gas,vehicle(a->ar_filename).clutch.capacity(1-c.clutch)*m.factor(),
+            e->trainingTorqueNm,!stick||c.brake>=.2f);
+        return;
+    }
     float target=next?speed*e->getGearRatio(next)*e->getDiffRatio()/(vehicle(a->ar_filename).radius*6.283185f*.06f):0;
     if(auto reason=manual.blocked(next,c,speed,e->getRPM(),target,e->getShiftUpRPM(),stick)){
         warning=reason;until=time+2;
@@ -527,6 +534,9 @@ bool drive(ActorPtr a,float frame){
         emergencyStop();s.kill=false;
         warning="Force feedback stopped. Restart to reset.";until=time+4;
     }
+    auto& model=e->driveModel;
+    model.active=!automatic&&!std::getenv("SCHULE_LEGACY")&&!std::getenv("SCHULE_STOCK_CLUTCH");
+    if(!model.active)model.box.cancel();
     if(c.buttons&Menu)pause();
     for(int i=0;i<s.count;i++){
         auto edge=s.edges[i];
@@ -624,7 +634,7 @@ bool drive(ActorPtr a,float frame){
         }
     }
     a->ar_physics_paused=manualPause;
-    if(manualPause){c={};c.brake=1;c.clutch=1;}
+    if(manualPause){model.box.cancel();c={};c.brake=1;c.clutch=1;}
     if(!manualPause){
         int signal=a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0;
         if(cancelSignal.update(signal,c.steer))a->setBlinkType(BLINK_NONE);
@@ -644,6 +654,18 @@ bool drive(ActorPtr a,float frame){
                 e->getRPM()-e->getInputShaftRPM(),e->trainingClutch.torque);
             if(hint&&time>=until){warning=hint;until=time+2;}
         }else manual={};
+    }
+    static unsigned seenReject=0;
+    if(model.box.rejected!=seenReject){
+        seenReject=model.box.rejected;
+        if(seenReject){
+            auto why=model.box.failure;
+            if(why==Transmission::Drag||why==Transmission::Interrupted)manual.rasp=.6f;
+            warning=why==Transmission::Direction?"Stop before changing direction":
+                why==Transmission::Busy?"Shift in progress. Reselect.":
+                why==Transmission::Timeout?"Synchronizer timed out. Reselect.":"Clutch dragging. Disengage and reselect.";
+            until=time+2;
+        }
     }
     e->setManualClutch(c.clutch);
     e->autoSetAcc(c.gas);
@@ -859,6 +881,10 @@ bool drive(ActorPtr a,float frame){
             captured=true;
             App::GetAppContext()->GetRenderWindow()->writeContentsToFile(std::string(std::getenv("HOME"))+"/hof.png");
         }
+        fprintf(stderr,"DRIVE,%.4f,%d,%d,%d,%d,%.2f,%.2f,%.3f,%.2f,%.3f,%.2f,%.2f,%.2f,%.3f,%d\n",
+            time-startTime,e->getGear(),model.box.target,int(model.box.phase),int(model.box.failure),e->hubRPM(),
+            model.box.shaft*9.5493,model.box.syncNm,model.box.joules,model.pressure,model.plate.c,model.rotor[0].c,
+            model.coolant.c,model.charge,int(model.cut));
         fprintf(stderr,"TRACE,%.4f,%.4f,%.3f,%d,%.1f,%.3f,%.3f,%.2f,%.2f,%d,%d,%.3f,%.4f\n",time-startTime,gap,speed,e->getGear(),e->getRPM(),c.clutch,e->getClutch(),e->getTorque(),c.brake,e->isRunning(),a->getParkingBrake(),lateral,frame);
         if(auto seconds=std::getenv("SCHULE_SECONDS")){
             fprintf(stderr,"SHAFT,%.5f,%d,%.4f,%.2f,%.2f,%.2f,%.2f,%.3f,%.4f,%.4f,%.3f,%.3f,%.2f,%.4f,%.3f,%.4f\n",
@@ -1246,6 +1272,10 @@ void panel(){
         if(showMap&&std::getenv("SCHULE_CITY"))districtMap(bumper(a),forward);
         instruments(filtered,e->getRPM(),e->getGear(),e->isRunning(),a->getParkingBrake(),c);
         auto draw=ImGui::GetForegroundDrawList();
+        if(e->driveModel.box.phase!=Transmission::Idle){
+            char pending[40];snprintf(pending,sizeof pending,"→ %d",e->driveModel.box.target);
+            draw->AddText(ImVec2(22,size.y*.38f),IM_COL32_WHITE,pending);
+        }
         if(hillEnabled&&hill.remaining>0)draw->AddText(ImVec2(22,size.y*.33f),IM_COL32_WHITE,"Berganfahrhilfe aktiv");
         if(encounterDrive().kind&&!encounterDrive().started)
             draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,encounterDrive().prompt());
@@ -1484,7 +1514,7 @@ void panel(){
         if(ImGui::Button("Restore driving defaults")){
             shutdown();
             for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
-            powerProfile=0;autoPower=false;streetLevel=1;roadVolume=0;seatDepth=0;feedback.physical=true;
+            powerProfile=0;autoPower=false;streetLevel=1;roadVolume=.32f;seatDepth=0;feedback.physical=true;
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
             feedback.gain=Feedback::defaultGain;feedback.enabled=true;
             feedback.detail=.26f;feedback.damping=.21f;sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;

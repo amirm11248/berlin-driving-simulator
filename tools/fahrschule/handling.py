@@ -19,8 +19,8 @@ if mode=="mistakes":
  def at(t):return min(rows,key=lambda r:abs(r[0]-t))
  assert at(2.15)[3]==0 and at(3.7)[3]==3 and at(3.7)[9]
  assert not at(4.5)[9] and not at(5.9)[9] and at(7.9)[9]
- assert at(9.4)[3]==0 and at(10.9)[3]==-1
- print("PASS clutchless rejection, high gear stall, restart interlock, brake requirement, reverse")
+ assert at(9.4)[8]==0 and at(9.4)[3]==-1 and at(10.9)[3]==-1
+ print("PASS clutchless rejection, high gear stall, restart interlock, reverse without service brake")
 elif mode=="circle":
  p=[r for r in values('PATH') if r[0]>6]
  diameter=max(max(r[i] for r in p)-min(r[i] for r in p) for i in [5,7])+.20
