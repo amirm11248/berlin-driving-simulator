@@ -503,7 +503,10 @@ void Engine::UpdateEngine(float dt, int doUpdate)
             else
             {
                 m_engine_is_running = true;
-                SOUND_START(m_actor, SS_TRIG_ENGINE);
+#ifdef ROR_FAHRSCHULE
+                if(!model.active)
+#endif
+                { SOUND_START(m_actor, SS_TRIG_ENGINE); }
             }
         }
     }
@@ -533,7 +536,11 @@ void Engine::UpdateEngine(float dt, int doUpdate)
         const float ratio = m_gear_ratios[m_cur_gear + 1];
         const float input=getInputShaftRPM();
         auto curve=car.clutch;
-        if(model.active)curve.capacityNm*=model.factor();
+        if(model.active){
+            // Kinetic friction falls slightly below the static envelope.
+            float sliding=std::clamp((std::abs(m_cur_engine_rpm-input)-10.f)/80.f,0.f,1.f);
+            curve.capacityNm*=model.factor()*(1-.04f*sliding);
+        }
         trainingClutch=School::clutchSample(m_cur_clutch,m_cur_engine_rpm,input,ratio,m_engine_inertia,
             2.f*car.wheelMass*car.radius*car.radius,dt,curve);
         if(model.active){

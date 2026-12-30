@@ -259,6 +259,27 @@ static double lastGate=0;
 static Controls recording(float t,Vector3 position,Vector3 direction){
     Controls v;
     const char* mode=std::getenv("SCHULE_TEST");
+    if(!std::strcmp(mode,"technique")){
+        // Repeatable launch and stop using the ordinary button edge stream.
+        if(t<.6f)return v;
+        const char* exercise=std::getenv("SCHULE_TECHNIQUE");
+        auto is=[&](const char* name){return exercise&&!std::strcmp(exercise,name);};
+        v.clutch=1;v.brake=t<2.8f?.7f:0;
+        if(t<1.95f)v.buttons=Start;
+        else if(t<2.15f)v.buttons=Up;
+        else if(t<2.4f)v.buttons=Park;
+        else if(t<2.6f&&is("second"))v.buttons=Up;
+        if(t>=2.8f){
+            v.gas=is("dump")||is("gentle")?0:is("flare")?.6f:.26f;
+            v.clutch=is("dump")?0:is("flare")?.52f:clamp(1-(t-2.8f)*(is("gentle")?.14f:.38f));
+            if(t>=6&&t<6.45f&&is("interrupt")){
+                v.clutch=t<6.12f?1:0;
+                if(t>=6.08f)v.buttons=Up;
+            }
+            if(t>=9){v.gas=0;v.brake=.54f;v.clutch=is("late")?0:1;}
+        }
+        return v;
+    }
     if(!std::strcmp(mode,"auto")){
         if(t<.6)return v;
         if(t<2)v.buttons=Start;
@@ -551,6 +572,7 @@ bool drive(ActorPtr a,float frame){
     auto& model=e->driveModel;
     model.active=!automatic&&!std::getenv("SCHULE_LEGACY")&&!std::getenv("SCHULE_STOCK_CLUTCH");
     if(!model.active)model.box.cancel();
+    if(model.active&&SOUND_GET_STATE(a,SS_TRIG_ENGINE))SOUND_STOP(a,SS_TRIG_ENGINE);
     if(c.buttons&Menu)pause();
     for(int i=0;i<s.count;i++){
         auto edge=s.edges[i];
@@ -615,7 +637,7 @@ bool drive(ActorPtr a,float frame){
             }
             if(!replay&&motorArmed&&feedback.mode!=Feedback::Off){
                 if(feedback.mode==Feedback::Opening)rampStart=now();
-                feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq,true,
+                feedback.submit(c.steer,speed,dt,axle,s.rate,s.reportTime,s.seq,false,
                     clamp(float(now()-rampStart)/1.5f));
             }
             else if(replay&&axle.valid()&&dt>0){
@@ -709,6 +731,7 @@ bool drive(ActorPtr a,float frame){
     }
     bool crank=(c.buttons&Start)&&!e->isRunning()&&(e->getGear()==0||(c.clutch>=.95&&c.brake>=.2));
     static bool wasRunning=false;
+    if(time-startTime<.5)wasRunning=false;
     if(!manualPause&&wasRunning&&!e->isRunning()&&e->hasContact()){
         warning="Stalled. Clutch and brake, then hold Start.";until=time+3;
     }
@@ -967,6 +990,7 @@ bool drive(ActorPtr a,float frame){
             captured=true;
             App::GetAppContext()->GetRenderWindow()->writeContentsToFile(std::string(std::getenv("HOME"))+"/hof.png");
         }
+        fprintf(stderr,"SUPPORT,%.4f,%d,%.4f,%.3f,%.3f,%.3f,%d,%d\n",time-startTime,int(support.valid),support.slope,hill.remaining,coach.last.acc,coach.last.jerk,int(model.locked),int(model.available()));
         fprintf(stderr,"DRIVE,%.4f,%d,%d,%d,%d,%.2f,%.2f,%.3f,%.2f,%.3f,%.2f,%.2f,%.2f,%.3f,%d\n",
             time-startTime,e->getGear(),model.box.target,int(model.box.phase),int(model.box.failure),e->hubRPM(),
             model.box.shaft*9.5493,model.box.syncNm,model.box.joules,model.pressure,model.plate.c,model.rotor[0].c,
