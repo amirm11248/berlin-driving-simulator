@@ -49,6 +49,27 @@ int main(){
         assert(render(0,0,false)<2);
         street.volume=.55f;
     }
+    // A four-cylinder four-stroke fires twice per revolution. Check the
+    // rendered fundamental independently of OpenAL's requested pitch.
+    for(float pitch:{.5f,1.f,2.f}){
+        street.play(7,.5f,pitch);
+        render(0,0,false);
+        std::vector<short> pcm(88200);
+        alcRenderSamplesSOFT(device,pcm.data(),44100);
+        auto power=[&](float hz){
+            double a=0,b=0;
+            for(int i=0;i<44100;i++){
+                double phase=i*hz*6.28318530718/44100;
+                a+=pcm[2*i]*std::sin(phase);b+=pcm[2*i]*std::cos(phase);
+                assert(std::abs(int(pcm[2*i]))<32767);
+            }
+            return a*a+b*b;
+        };
+        assert(power(50*pitch)>20*power(50*pitch+7));
+        street.play(7,0,1);
+        render(0,0,false);
+        assert(render(0,0,false)<2);
+    }
     street.close();
     cabin.close();
     alcMakeContextCurrent(nullptr);
