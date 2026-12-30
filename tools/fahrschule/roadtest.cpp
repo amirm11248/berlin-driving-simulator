@@ -60,7 +60,8 @@ int main(){
     assert(!Practice::inBay(734,150,0,1));
     for(int id=1;id<=5;id++){
         Practice p;p.begin(id,395,62,1,0,1);
-        for(int i=0;i<40;i++)p.update(.1,395,62,1,0,id==5?35:id<=2?-5:5,i>15,1,1);
+        for(int i=0;i<40;i++)p.update(.1,395,62,1,0,id==5?35:id<=2?-5:5,i>15,id==1?-105:105,id==4?-1:1);
+        if(id==3)p.update(.1,738,95,0,1,2,0,0,0);
         for(int i=0;i<16;i++)p.update(.1,id==1?452.3:id==3?738:395,id==3?96.65:id==1?70:59.7,id==1||id==3?0:id==4?-1:1,id==1?-1:id==3?1:0,0,1,0,0);
         printf("%d %s\n",id,p.result);fflush(stdout);
         assert(!p.running&&!strncmp(p.result,"Pass",4));

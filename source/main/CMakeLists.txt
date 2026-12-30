@@ -647,6 +647,11 @@ if(APPLE)
         set_source_files_properties("${G920_MAC_ROOT}/lib/g920.c" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
         target_sources(${BINNAME} PRIVATE training/SchoolGame.cpp "${G920_MAC_ROOT}/lib/g920.c")
         set_property(SOURCE training/SchoolGame.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${G920_MAC_ROOT}/lib")
-        set_property(SOURCE main.cpp physics/ActorForcesEuler.cpp terrain/Terrain.cpp gameplay/Engine.cpp physics/ActorSpawner.cpp APPEND PROPERTY COMPILE_DEFINITIONS ROR_FAHRSCHULE)
+        # Actor and Engine contain optional state. All translation units must
+        # agree on their layout, including the precompiled header.
+        target_compile_definitions(${BINNAME} PRIVATE ROR_FAHRSCHULE)
+        target_compile_features(${BINNAME} PRIVATE cxx_std_17)
+        set_property(SOURCE training/SchoolGame.cpp physics/ActorForcesEuler.cpp gameplay/Engine.cpp
+            APPEND PROPERTY COMPILE_OPTIONS -fno-fast-math)
     endif()
 endif()

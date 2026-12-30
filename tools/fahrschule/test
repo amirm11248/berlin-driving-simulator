@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 mkdir -p ../.build
-for name in test motor_mock clutch assist junction feel rules feedback_transport windows roadtest; do
+for name in test motor_mock clutch assist junction feel rules feedback_transport windows lessons roadtest; do
     binary="../.build/school-$name"
     "${CXX:-c++}" -std=c++17 -pthread -Wall -Wextra -Werror -DSCHOOL_MOCK -Isource/main/training "tools/fahrschule/$name.cpp" -o "$binary"
     "$binary"

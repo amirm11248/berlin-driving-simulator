@@ -779,9 +779,10 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             }
         }
         if(car.pos.squaredDistance(player)<100 && snapshot.count<50)
-            snapshot.cars[snapshot.count++]={car.pos,car.f,car.speed,half,bike?.35f:bus?1.22f:.9f};
+            snapshot.cars[snapshot.count++]={car.pos,car.f,car.speed,half,bike?.35f:bus?1.22f:.9f,i};
     }
     if(draw){
+        if(auto sig=signalAt(junction))snapshot.phase=int(light(clock+sig->offset,vertical));
         nearby()=snapshot;
         for(int i=0;i<2;i++){
             auto p=soundAt[i];

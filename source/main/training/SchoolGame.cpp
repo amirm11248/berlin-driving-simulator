@@ -3,6 +3,7 @@
 #include "Vehicle.h"
 #include "Driving.h"
 #include "Practice.h"
+#include "Pacing.h"
 #include "Surface.h"
 #include "Feedback.h"
 #include "Cockpit.h"
@@ -55,15 +56,28 @@ static Cabin cabin;
 static float fov=65,seat=0,mirrorRate=15,turnRate=1.25f;
 static bool fullRange=true,automatic=false,hPattern=false;
 static Practice practice;
+static Review review;
+static Guide guide;
+static Budget budget;
+static int powerProfile=0;
+static bool autoPower=false,reviewing=false;
+static float seatDepth=0,mirrorYaw[3]={},mirrorPitch[3]={},monitorWidth=53,monitorDistance=65;
+static float streetLevel=1,reviewTime=0;
+static const char* instruction="";
+static int reviewView=1;
+static bool slowPlay=false;
 static int exercise=0;
-static const char* exerciseNames[]={"Free drive","Reverse right around a corner","Reverse parallel parking","Forward bay or angled parking","Turn around","Emergency stop"};
+static const char* exerciseNames[]={"Free drive","Reverse right around a corner","Reverse parallel parking","Forward bay or angled parking","Turn around","Emergency stop","Reverse bay parking","Anfahren am Berg"};
 static Automatic gearbox;
 static Cancel cancelSignal;
 static int resolution=1,cap=30,range=320,thermal=0;
 static float sideAngle=Optics::sideYaw,sideField=Optics::sideFov,centerField=Optics::centerFov;
 static void graphics(){
     thermal=MacOS::ThermalState();
-    int limit=thermal>=2?24:thermal==1?30:cap;
+    int limit=cap;
+    if(powerProfile==1||powerProfile==2)limit=30;
+    if(powerProfile==3)limit=60;
+    if(powerProfile!=4&&autoPower&&budget.tier)limit=std::min(limit,30);
     if(manualPause&&!replay)limit=std::min(limit,20);
     if(App::gfx_fps_limit->getInt()!=limit)App::gfx_fps_limit->setVal(limit);
     if(std::getenv("SCHULE_CITY")){
@@ -77,7 +91,11 @@ static void saveSettings(){
     std::ofstream out(settingsPath());
     out<<seat<<" "<<fov<<" "<<showMirrors<<" "<<mirrorRate<<" "<<showMap<<" "
        <<cabin.volume<<" "<<turnRate<<" "<<rules().enabled<<" "<<fullRange<<" "<<feedback.gain<<" "<<feedback.enabled<<" "<<feedback.detail<<" "<<feedback.damping
-       <<" "<<automatic<<" "<<hPattern<<" "<<resolution<<" "<<cap<<" "<<range<<" "<<sideAngle<<" "<<sideField<<" "<<centerField<<"\n";
+       <<" "<<automatic<<" "<<hPattern<<" "<<resolution<<" "<<cap<<" "<<range<<" "<<sideAngle<<" "<<sideField<<" "<<centerField
+       <<" "<<seatDepth<<" "<<monitorWidth<<" "<<monitorDistance<<" "<<streetLevel
+       <<" "<<powerProfile<<" "<<autoPower<<" "<<killChord;
+    for(int i=0;i<3;i++)out<<" "<<mirrorYaw[i]<<" "<<mirrorPitch[i];
+    out<<"\n";
 }
 static void loadSettings(){
     if(replay&&!std::getenv("SCHULE_PREF_TEST"))return;
@@ -87,10 +105,20 @@ static void loadSettings(){
         float gain;bool enabled;
         if(in>>gain>>enabled && std::isfinite(gain)){feedback.gain=clamp(gain,0,.75f);feedback.enabled=enabled;}
         if(!(in>>feedback.detail>>feedback.damping>>automatic>>hPattern>>resolution>>cap>>range>>sideAngle>>sideField>>centerField))mirrorRate=15;
+        if(in>>seatDepth>>monitorWidth>>monitorDistance>>streetLevel>>powerProfile>>autoPower>>killChord){
+            seatDepth=clamp(seatDepth,-.18f,.18f);
+            monitorWidth=clamp(monitorWidth,25,180);monitorDistance=clamp(monitorDistance,25,160);
+            streetLevel=clamp(streetLevel);powerProfile=std::max(0,std::min(4,powerProfile));
+            killChord=std::max(0,std::min(2,killChord));
+            for(int i=0;i<3;i++){
+                in>>mirrorYaw[i]>>mirrorPitch[i];
+                mirrorYaw[i]=clamp(mirrorYaw[i],-12,12);mirrorPitch[i]=clamp(mirrorPitch[i],-8,8);
+            }
+        }
         resolution=std::max(0,std::min(3,resolution));cap=cap==60?60:30;
         range=std::max(220,std::min(800,range));feedback.detail=clamp(feedback.detail,0,.5);feedback.damping=clamp(feedback.damping,0,.6);
         sideAngle=clamp(sideAngle,10,35);sideField=clamp(sideField,16,35);centerField=clamp(centerField,6,25);
-        seat=clamp(seat,-.09,.16);fov=clamp(fov,45,85);mirrorRate=clamp(mirrorRate,10,60);
+        seat=clamp(seat,-.09,.16);fov=clamp(fov,15,85);mirrorRate=clamp(mirrorRate,10,60);
         cabin.volume=clamp(cabin.volume);turnRate=clamp(turnRate,.5,3);
     }
 }
@@ -111,6 +139,7 @@ void suspend(){
 }
 static void resume(){
     if(!replay&&MacOS::ThermalState()==3)return;
+    reviewing=slowPlay=false;
     if(source().arm()){
         if(!startup)saveSettings();
         feedback.stop();manualPause=false;
@@ -125,7 +154,7 @@ static Vector3 heading(ActorPtr a){
 static void park(ActorPtr a){
     if(replay)graphics();
     if(replay&&std::getenv("SCHULE_FPS"))App::gfx_fps_limit->setVal(std::atoi(std::getenv("SCHULE_FPS")));
-    rules()=Rules();
+    rules()=Rules();review.clear();guide.index=0;practice={};
     loadSettings();
     if(replay&&std::getenv("SCHULE_PREF_TEST")){
         fprintf(stderr,"PREF gain=%.2f detail=%.2f damping=%.2f resolution=%d cap=%d range=%d mirrors=%.0f\n",
@@ -335,6 +364,7 @@ bool drive(ActorPtr a,float frame){
         suspend();return true;
     }
     active=true;
+    if(!manualPause&&!replay)budget.update(frame,cap,thermal);
     accord=a->ar_filename=="accord.truck";
     if(actor!=a->getInstanceId())park(a);
     double time=App::GetGameContext()->GetActorManager()->GetTotalTime();
@@ -479,7 +509,7 @@ bool drive(ActorPtr a,float frame){
     e->SetStarterInput(crank);
     a->ar_brake=c.brake;
     auto& sounds=streetAudio();
-    sounds.volume=cabin.volume;
+    sounds.volume=cabin.volume*streetLevel;
     bool horn=!manualPause&&(!replay?App::GetInputEngine()->isKeyDown(OIS::KC_H):std::getenv("SCHULE_AUDIO")&&time-startTime>2&&time-startTime<3);
     sounds.play(2,horn?.68f:0,1);
     static unsigned oldContacts=0;
@@ -504,8 +534,41 @@ bool drive(ActorPtr a,float frame){
     forward=f;
     if(!manualPause&&practice.running){
         auto center=p-f*2.27f;
-        practice.update(dt,center.x,center.z,f.x,f.z,speed,c.brake,std::abs(yaw)>75,
+        practice.update(dt,center.x,center.z,f.x,f.z,speed,c.brake,yaw,
             a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0);
+    }
+    if(!manualPause&&!replay&&(practice.kind||guide.mode)){
+        Snapshot snap;
+        snap.time=time-startTime;snap.x=p.x;snap.z=p.z;snap.fx=f.x;snap.fz=f.z;
+        snap.speed=speed;snap.pedals=c;snap.gear=e->getGear();snap.hits=hits;snap.yaw=yaw;
+        snap.signal=a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0;
+        snap.lane=int(std::round(((std::abs(f.x)>.7f?p.z:p.x)-64)/128));
+        snap.light=nearby().phase;
+        snap.gap=100;
+        for(int i=0;i<nearby().count;i++){
+            auto& car=nearby().cars[i];
+            snap.agents[snap.count++]={car.center.x,car.center.z,car.forward.x,car.forward.z,car.halfLength,car.halfWidth};
+            auto d=car.center-p;
+            float clearance=d.length()-car.halfLength;
+            if(clearance<snap.gap){snap.gap=clearance;snap.hazard=car.id;}
+        }
+        review.record(snap);
+        bool danger=snap.gap<2;
+        instruction=guide.next(p.x,p.z,danger);
+        static unsigned lastHits=0;
+        if(hits>lastHits)review.note(snap.time,5,"Kontakt. Vor dem Rangieren den Fahrweg prüfen.");
+        lastHits=hits;
+        if(e->trainingSlipSeconds>3)review.note(snap.time,2,"Kupplung lange im Schleifpunkt. Nach dem Anfahren ganz lösen.");
+        if(practice.kind==Practice::Hill&&practice.rollback>.3f)
+            review.note(snap.time,3,"Zurückgerollt. Mit der Feststellbremse erneut anfahren.");
+        if(rules().remaining>0){
+            auto msg=rules().message;
+            if(std::strstr(msg,"Red light"))review.note(snap.time,4,"Rotlicht. Vor der Haltlinie anhalten.");
+            if(std::strstr(msg,"STOP"))review.note(snap.time,4,"Am Stoppschild vollständig anhalten.");
+            if(std::strstr(msg,"Signal"))review.note(snap.time,2,"Vor dem Abbiegen rechtzeitig blinken.");
+            if(std::strstr(msg,"Speed"))review.note(snap.time,1,"Geschwindigkeit dem Tempolimit anpassen.");
+            if(std::strstr(msg,"Give way"))review.note(snap.time,4,"Vorfahrt prüfen. Auf eine sichere Lücke warten.");
+        }
     }
     eye=p-f*1.83f-right*.35f+Vector3::UNIT_Y*(.91f+seat);
     look=Ogre::Quaternion(Ogre::Degree(yaw),Vector3::UNIT_Y)*f-Vector3::UNIT_Y*.105f;
@@ -513,6 +576,7 @@ bool drive(ActorPtr a,float frame){
         eye=(a->getNodePosition(3)+a->getNodePosition(11))*.5f-f*.12f-right*.35f+Vector3::UNIT_Y*(.86f+seat);
         look=Ogre::Quaternion(Ogre::Degree(yaw),Vector3::UNIT_Y)*a->GetCameraDir()-Vector3::UNIT_Y*.16f;
     }
+    eye+=f*seatDepth;
     if(angle==180||(replay&&std::getenv("SCHULE_REAR"))){
         eye=p-f*4.68f+Vector3::UNIT_Y*.68f;
         look=-f-Vector3::UNIT_Y*.31f;
@@ -575,7 +639,7 @@ void camera(){
     App::GetCameraManager()->GetCamera()->setNearClipDistance(.105f);
     App::GetCameraManager()->GetCamera()->setFOVy(Ogre::Degree(chase?48.f:fov));
     if(showMirrors&&!chase&&!manualPause&&now()>=nextMirror){
-        nextMirror=now()+1./(thermal>=2?10.f:mirrorRate);
+        nextMirror=now()+1./mirrorRate;
         auto side=forward.crossProduct(Vector3::UNIT_Y);
         for(int i=0;i<3;i++){
             int sign=i==0?0:i==1?-1:1;
@@ -586,8 +650,8 @@ void camera(){
             auto anchor=bumper(App::GetGameContext()->GetPlayerActor())-forward*1.83f-side*.35f+Vector3::UNIT_Y*(.91f+seat);
             m.camera->setNearClipDistance(sign?.10f:3.05f);
             m.camera->setPosition(anchor+side*(.35f+sign*.99f)+forward*(sign?.45f:0)-Vector3::UNIT_Y*(sign?.33f:0));
-            auto rear=(-forward+side*(sign*std::tan(sideAngle*Optics::rad))).normalisedCopy();
-            m.camera->setDirection((rear-Vector3::UNIT_Y*std::tan((sign?Optics::sidePitch:Optics::centerPitch)*Optics::rad)).normalisedCopy());
+            auto rear=(-forward+side*std::tan((sign*sideAngle+mirrorYaw[i])*Optics::rad)).normalisedCopy();
+            m.camera->setDirection((rear-Vector3::UNIT_Y*std::tan(((sign?Optics::sidePitch:Optics::centerPitch)+mirrorPitch[i])*Optics::rad)).normalisedCopy());
             m.target->update();
         }
     }
@@ -917,6 +981,12 @@ void panel(){
             }
             ImGui::GetForegroundDrawList()->AddText(ImVec2(18,18),0xffffffff,line);
         }
+        if(guide.mode&&*instruction)draw->AddText(ImVec2(22,size.y*.24f),IM_COL32_WHITE,instruction);
+        if(guide.mode==1){
+            char coaching[128];
+            snprintf(coaching,sizeof coaching,"Kupplung %.0f%% | %.0f Nm | %.1f kJ",100*e->getClutch(),e->trainingTorqueNm,e->trainingClutchJ*.001);
+            draw->AddText(ImVec2(22,size.y*.29f),IM_COL32_WHITE,coaching);
+        }
         if(practice.kind){
             const char* label=practice.running?exerciseNames[practice.kind]:practice.result;
             if(practice.running&&practice.kind==Practice::Stop)label=practice.timer>=practice.delay?"BRAKE NOW":"Reach 30 km/h and wait for the brake cue";
@@ -929,7 +999,7 @@ void panel(){
             draw->AddCircleFilled(center,35,IM_COL32(209,38,33,255),40);
             draw->AddCircleFilled(center,28,IM_COL32_WHITE,40);
             draw->AddText(ImGui::GetFont(),30,{center.x-15,center.y-15},IM_COL32_BLACK,alert.limit==7?"7":alert.limit==30?"30":"50");
-            if(alert.remaining>0&&alert.enabled){
+            if(alert.remaining>0&&alert.enabled&&guide.mode!=2){
                 float scale=std::min(28.f,size.x/34);
                 float width=ImGui::CalcTextSize(alert.message).x*scale/ImGui::GetFontSize()+52;
                 float left=(size.x-width)*.5f;
@@ -972,6 +1042,9 @@ void panel(){
         if(automatic)ImGui::TextUnformatted("Hold brake in N. E / right paddle for D, hold Y for R. X for N.");
         else if(direct)ImGui::Checkbox("H-pattern shifter (replace paddles)",&hPattern);
         if(ImGui::TreeNode("Graphics and power")){
+            ImGui::Combo("M1 profile",&powerProfile,"Manual\0Cool 30\0Balanced 30\0Smooth 60 (experimental)\0Diagnostic\0");
+            ImGui::Checkbox("Auto cap fallback",&autoPower);
+            ImGui::Text("p95 %.1f ms   thermal %d   cap %d",budget.p95*1000,thermal,App::gfx_fps_limit->getInt());
             ImGui::Combo("Resolution after restart",&resolution,"1024 x 640\0" "1280 x 800\0" "1440 x 900\0" "1680 x 1050\0");
             if(ImGui::RadioButton("Cool 30 FPS",cap==30))cap=30;
             ImGui::SameLine();if(ImGui::RadioButton("60 FPS",cap==60))cap=60;
@@ -981,9 +1054,53 @@ void panel(){
         }
         ImGui::Separator();
         if(std::getenv("SCHULE_CITY")){
-            ImGui::Combo("Exercise",&exercise,exerciseNames,6);
+            if(ImGui::Combo("Fahrlehrer",&guide.mode,"Free drive\0Geführte Fahrt\0Prüfungsfahrt (Übung)\0")){
+                review.clear();guide.index=0;instruction="";reviewing=false;
+            }
+            ImGui::Checkbox("English directions",&guide.english);
+            if(guide.mode)ImGui::TextWrapped("Start in Berlin Free Drive. Ziel ist eine sichere Fahrt, keine amtliche Bewertung.");
+            ImGui::Combo("Exercise",&exercise,exerciseNames,8);
+            if(review.written&&ImGui::TreeNode("Auswertung und Wiederholung")){
+                for(auto& note:review.top)if(note.priority)ImGui::TextWrapped("%.1f s   %s",note.time,note.text);
+                ImGui::TextWrapped("Kamera zeigt eine Blickmöglichkeit. Aufmerksamkeit unbekannt.");
+                if(ImGui::Checkbox("Replay",&reviewing)){
+                    feedback.stop();reviewTime=0;slowPlay=false;
+                }
+                if(reviewing){
+                    ImGui::Combo("View",&reviewView,"Fahrersicht\0Von oben\0Außen\0");
+                    ImGui::Checkbox("0.5x",&slowPlay);
+                    if(slowPlay)reviewTime=std::min(5.f,reviewTime+.5f*ImGui::GetIO().DeltaTime);
+                    ImGui::SliderFloat("Seconds",&reviewTime,-10,5);
+                    double mark=review.mark>=0?review.mark:review.at(1e12)->time;
+                    auto r=review.at(mark+reviewTime);
+                    ImGui::Text("%.2f s  %.1f km/h  Gang %d  Blinker %d  Blick %.0f",r->time,r->speed,r->gear,r->signal,r->yaw);
+                    auto origin=ImGui::GetCursorScreenPos();
+                    auto canvas=ImGui::GetWindowDrawList();
+                    canvas->AddRectFilled(origin,{origin.x+360,origin.y+186},IM_COL32(23,36,47,255));
+                    auto project=[&](float x,float z){
+                        float u=x-r->x,v=z-r->z;
+                        if(reviewView==1)return ImVec2(origin.x+180+8*u,origin.y+93+8*v);
+                        float ahead=u*r->fx+v*r->fz,right=v*r->fx-u*r->fz;
+                        if(reviewView==2)return ImVec2(origin.x+180+9*right,origin.y+120-6*ahead);
+                        float d=std::max(1.f,ahead+2);
+                        return ImVec2(origin.x+180+135*right/d,origin.y+45+140/d);
+                    };
+                    canvas->PushClipRect(origin,{origin.x+360,origin.y+186},true);
+                    for(int i=0;i<r->count;i++){
+                        auto& o=r->agents[i];
+                        if(reviewView==0&&(o.x-r->x)*r->fx+(o.z-r->z)*r->fz<0)continue;
+                        canvas->AddLine(project(o.x-o.fx*o.length,o.z-o.fz*o.length),
+                            project(o.x+o.fx*o.length,o.z+o.fz*o.length),IM_COL32(255,160,63,255),o.width*14);
+                    }
+                    canvas->AddLine(project(r->x,r->z),project(r->x-r->fx*4,r->z-r->fz*4),IM_COL32(80,230,200,255),14);
+                    canvas->PopClipRect();ImGui::Dummy({360,186});
+                }
+                if(ImGui::Button("Verlauf löschen")){review.clear();reviewing=false;}
+                ImGui::TreePop();
+            }
             if(ImGui::Button(exercise?"Start / retry exercise":"Clear exercise")){
                 auto center=bumper(a)-forward*2.27f;
+                review.clear();reviewing=false;
                 practice.begin(exercise,center.x,center.z,forward.x,forward.z,2+std::fmod(now(),3.));
             }
             ImGui::TextDisabled("Select at rest. Resume and stop for 1.4 s to score.");
@@ -997,23 +1114,38 @@ void panel(){
         if(!automatic&&(!direct||!hPattern))ImGui::TextUnformatted("For reverse, hold clutch and brake in neutral, then hold Y.");
         ImGui::TextUnformatted("H   Horn     F8   Stop force feedback");
         if(std::getenv("SCHULE_CITY"))ImGui::Checkbox("Five-second traffic warnings",&rules().enabled);
+        ImGui::SliderFloat("Street mix",&streetLevel,0,1);
         ImGui::SliderFloat("Cabin, horn and traffic volume",&cabin.volume,0,1,"%.2f");
         if(!direct)ImGui::SliderFloat("Keyboard steering rate",&turnRate,.5,3,"%.2f");
 
         if(ImGui::TreeNode("View and mirrors")){
 
             ImGui::SliderFloat("Seat height",&seat,-.09,.16);
-            ImGui::SliderFloat("Field of view",&fov,45,85);
+            ImGui::SliderFloat("Seat forward (m)",&seatDepth,-.18,.18);
+            ImGui::SliderFloat("Visible width (cm)",&monitorWidth,25,180);
+            ImGui::SliderFloat("Viewing distance (cm)",&monitorDistance,25,160);
+            if(ImGui::Button("Apply monitor geometry"))fov=clamp(Optics::vertical(monitorWidth,monitorDistance,size.x/size.y),15,85);
+            ImGui::SliderFloat("Vertical field of view",&fov,15,85);
+            for(int i=0;i<3;i++){
+                ImGui::PushID(i);
+                ImGui::TextUnformatted(i==0?"Centre":i==1?"Left":"Right");
+                ImGui::SliderFloat("Yaw trim",&mirrorYaw[i],-12,12);
+                ImGui::SliderFloat("Pitch trim",&mirrorPitch[i],-8,8);
+                ImGui::PopID();
+            }
             ImGui::Checkbox("Mirrors",&showMirrors);
             ImGui::SliderFloat("Side angle",&sideAngle,10,35);
             ImGui::SliderFloat("Side field",&sideField,16,35);
             ImGui::SliderFloat("Centre field",&centerField,6,25);
             if(ImGui::Button("Reset mirror angles")){
+                for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
                 sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;
             }
             ImGui::TreePop();
         }
         if(ImGui::Button("Restore driving defaults")){
+            for(int i=0;i<3;i++)mirrorYaw[i]=mirrorPitch[i]=0;
+            powerProfile=0;autoPower=false;streetLevel=1;seatDepth=0;feedback.physical=false;
             seat=0;fov=65;showMap=showMirrors=rules().enabled=fullRange=true;
             feedback.gain=Feedback::defaultGain;feedback.enabled=true;
             feedback.detail=.22f;feedback.damping=.24f;sideAngle=Optics::sideYaw;sideField=Optics::sideFov;centerField=Optics::centerFov;
