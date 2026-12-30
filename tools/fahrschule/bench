@@ -41,7 +41,7 @@ def summarize(rows,cap,seconds,points):
         energy_j=None)
 
 p=argparse.ArgumentParser()
-for option in ('timing','cells','deadlines','wet','sweep','downhill'):
+for option in ('grid','timing','cells','deadlines','wet','sweep','downhill'):
     p.add_argument('--'+option,action='store_true')
 p.add_argument('--kmh',type=int,choices=[10,30,50],default=30)
 p.add_argument('--compare',nargs=2)
@@ -88,7 +88,7 @@ env.update(SCHULE_TEST=f['mode'],SCHULE_FPS=str(a.cap),SCHULE_SEED=str(a.seed),
            SCHULE_SECONDS=str(seconds),SCHULE_GRADE=str(a.grade))
 for key in ['pad','fixture','rot','pos']:
     if key in f:env['SCHULE_'+key.upper()]=f[key]
-for key in ('timing','cells','deadlines','wet','sweep'):
+for key in ('grid','timing','cells','deadlines','wet','sweep'):
     if getattr(a,key):env['SCHULE_'+key.upper()]='1'
 env['SCHULE_KMH']=str(a.kmh)
 if a.downhill:env['SCHULE_ROT']='0'
@@ -114,7 +114,7 @@ if a.scenario=='brake':
 if a.scenario=='hill-grid':
     release=next(i for i,r in enumerate(rows) if r[0]>=2.6)
     report['rollback_m']=max(0,max((r[2]-rows[release][2])*(-1 if a.downhill else 1) for r in rows[release:]))
-report['options']={k:getattr(a,k) for k in ('cells','deadlines','timing')}
+report['options']={k:getattr(a,k) for k in ('grid','cells','deadlines','timing')}
 regions={}
 with log.open(errors='replace') as stream:
     for line in stream:

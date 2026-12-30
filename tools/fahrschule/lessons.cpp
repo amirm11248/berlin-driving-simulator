@@ -1,4 +1,5 @@
 #include "Practice.h"
+#include "Conflict.h"
 #include "MirrorGeometry.h"
 #include "Junction.h"
 #include <cassert>
@@ -38,7 +39,10 @@ static void crossing(unsigned seed,bool unsafe){
         previous=v;
         // Exact swept interval for perpendicular axis-aligned footprints.
         float nx=x+v*.02f,nz=z+other*.02f;
-        overlap|=nx>=-3.16f&&x<=3.16f&&nz>=-3.16f&&z<=3.16f;
+        Footprint ego{x,0,1,0,2.27f,.89f,v,0};
+        Footprint vehicle{0,z,0,1,2.27f,.89f,0,other};
+        float first;
+        overlap|=ego.overlap(vehicle,.02f,first);
         x=nx;z=nz;
         escaped|=x>6;
     }
@@ -49,6 +53,15 @@ static void crossing(unsigned seed,bool unsafe){
 }
 int main(){
     testParking();
+    TrafficGrid grid;
+    for(int i=0;i<48;i++)grid.add(i*25,i*27,i);
+    for(int x=0;x<1300;x+=3)for(int i=0;i<48;i++){
+        if(std::abs(x-i*25)<=34)assert(grid.nearby(x,i*27,34)&(uint64_t(1)<<i));
+    }
+    Footprint fast{-10,0,1,0,2,1,100,0},still{0,0,0,1,2,1,0,0};
+    float first;
+    assert(fast.overlap(still,.2f,first)&&std::abs(first-.07f)<.0001f);
+    assert(!fast.overlap(still,.05f,first));
     Observation o;
     o.look(0,105,4,true);
     assert(o.check(1,1,4)==Evidence::Contradicted&&o.check(1,-1,4)==Evidence::Observed);

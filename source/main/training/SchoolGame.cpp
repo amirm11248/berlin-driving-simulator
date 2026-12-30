@@ -603,7 +603,7 @@ bool drive(ActorPtr a,float frame){
     if(!manualPause&&practice.running){
         auto center=p-f*2.27f;
         practice.update(dt,center.x,center.z,f.x,f.z,speed,c.brake,yaw,
-            a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0);
+            a->getBlinkType()==BLINK_LEFT?-1:a->getBlinkType()==BLINK_RIGHT?1:0,nearby().conflictId);
     }
     if(!manualPause&&!replay&&(practice.kind||guide.mode)){
         Snapshot snap;
@@ -620,8 +620,14 @@ bool drive(ActorPtr a,float frame){
             float clearance=d.length()-car.halfLength;
             if(clearance<snap.gap){snap.gap=clearance;snap.hazard=car.id;}
         }
+        snap.ttc=nearby().ttc;snap.braking=nearby().braking;
+        if(nearby().conflictId>=0)snap.hazard=nearby().conflictId;
         review.record(snap);
-        bool danger=snap.gap<2;
+        bool danger=snap.gap<2||snap.ttc<=1.5f;
+        if(snap.ttc<.8f&&std::abs(speed)>4&&c.brake<.15f)
+            review.note(snap.time,3,nearby().cyclist?
+                "Möglicher Konflikt mit Radverkehr. Radweg vor dem Abbiegen erneut prüfen.":
+                "Fahrwege könnten sich kreuzen. Abstand und Bremsbereitschaft prüfen.");
         instruction=guide.next(p.x,p.z,danger);
         static unsigned lastHits=0;
         if(hits>lastHits)review.note(snap.time,5,"Kontakt. Vor dem Rangieren den Fahrweg prüfen.");
@@ -1004,20 +1010,27 @@ void panel(){
         // Compare approach and departure headings only at a street junction.
         static Vector3 incoming=Vector3::ZERO,center;
         static int signal=0;
+        static Observation check;
+        static double signalled=0;
         auto pos=bumper(a);pos.y=0;
         Vector3 node(64+128*std::round((pos.x-64)/128),0,64+128*std::round((pos.z-64)/128));
         if(actor<0||speed<-.5f||previous-startTime<1)incoming=Vector3::ZERO;
         else if(incoming.isZeroLength()){
             if(pos.distance(node)<13&&speed>1&&(node-pos).dotProduct(forward)>8){
-                incoming=forward;center=node;signal=0;
+                incoming=forward;center=node;signal=0;check={};signalled=0;
             }
         }else{
-            if(a->getBlinkType()==BLINK_LEFT)signal=-1;
-            if(a->getBlinkType()==BLINK_RIGHT)signal=1;
+            if(a->getBlinkType()!=BLINK_NONE){
+                signal=a->getBlinkType()==BLINK_LEFT?-1:1;
+                signalled=previous;
+            }else if(previous-signalled>2)signal=0;
+            check.look(previous,yaw,nearby().conflictId,true);
             bool circle=(center.x==448||center.x==704)&&(center.z==448||center.z==704);
             if(pos.distance(center)>(circle?17:13)){
                 float turn=forward.dotProduct(incoming.crossProduct(Vector3::UNIT_Y));
                 if(pos.distance(center)<21&&speed>1){
+                    if(guide.mode&&std::abs(turn)>.8f&&check.check(previous,turn>0?1:-1,nearby().conflictId)==Evidence::Contradicted)
+                        review.note(previous-startTime,2,"Kamera zur Gegenseite. Vor dem Abbiegen auch die Abbiegerichtung prüfen.");
                     if(circle&&signal!=1)rules().warn("Signal right before leaving the roundabout");
                     if(!circle&&std::abs(turn)>.8f&&signal*turn<0.5f)rules().warn("Signal before turning");
                 }
@@ -1152,6 +1165,8 @@ void panel(){
                     double mark=review.mark>=0?review.mark:review.at(1e12)->time;
                     auto r=review.at(mark+reviewTime);
                     ImGui::Text("%.2f s  %.1f km/h  Gang %d  Blinker %d  Blick %.0f",r->time,r->speed,r->gear,r->signal,r->yaw);
+                    ImGui::Text("Konflikt-ID %d   Ampel %d   Abstand ca. %.1f m",r->hazard,r->light,r->gap);
+                    if(r->ttc<2)ImGui::Text("Prognose %.2f s   Bremsung des anderen Fahrzeugs %s",r->ttc,r->braking?"ja":"unbekannt");
                     auto origin=ImGui::GetCursorScreenPos();
                     auto canvas=ImGui::GetWindowDrawList();
                     canvas->AddRectFilled(origin,{origin.x+360,origin.y+186},IM_COL32(23,36,47,255));

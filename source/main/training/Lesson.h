@@ -38,7 +38,8 @@ struct Snapshot {
     float x=0,z=0,fx=0,fz=0,speed=0,yaw=0;
     Controls pedals;
     int gear=0,signal=0,lane=-1,light=-1,hazard=-1;
-    float gap=0;
+    float gap=0,ttc=2;
+    bool braking=false;
     unsigned hits=0;
     struct Agent {float x,z,fx,fz,length,width;};
     Agent agents[50];

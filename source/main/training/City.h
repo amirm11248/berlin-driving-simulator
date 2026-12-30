@@ -2,6 +2,7 @@
 #include "Scenery.h"
 #include <ctime>
 #include "Traffic.h"
+#include "Conflict.h"
 #include "StreetAudio.h"
 #include "Rules.h"
 #include "Junction.h"
@@ -662,8 +663,24 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
         w.step(clock,dt,player,velocity,clear);
         if(active&&!w.active)crossings++;
         if(draw&&w.position().squaredDistance(player)<drawDistance*drawDistance)w.draw(batch,i);
+        if(draw&&w.active&&w.position().squaredDistance(player)<225){
+            auto pos=w.position();
+            auto motion=w.dir*(w.back?-1.46f:1.46f);
+            Footprint ego{player.x,player.z,heading.x,heading.z,2.27f,.89f,velocity.x,velocity.z};
+            Footprint other{pos.x,pos.z,w.dir.x,w.dir.z,.3f,.3f,motion.x,motion.z};
+            float first;
+            if(ego.overlap(other,1.5f,first)&&first<snapshot.ttc){
+                snapshot.ttc=first;snapshot.conflictId=100+int(i);
+            }
+        }
         if(dt>0&&w.active&&kmh>1&&nose.squaredDistance(w.position())<5)
             monitor.warn("Give pedestrians room to cross");
+    }
+    static const bool indexed=std::getenv("SCHULE_GRID")!=nullptr;
+    static TrafficGrid grid;
+    if(indexed){
+        grid={};
+        for(int j=0;j<count;j++)grid.add(cars[j].pos.x,cars[j].pos.z,j);
     }
     Driver previous[count];
     std::copy(cars,cars+count,previous);
@@ -742,7 +759,8 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
                 if(conflict(d.dotProduct(car.f),side,-movement.dotProduct(right),along/std::max(3.f,car.speed),signal!=nullptr,false)){wait=true;priority++;}
             };
             yield(player,heading,velocity);
-            for(int j=0;j<count;j++)if(j!=i){
+            auto candidates=indexed?grid.nearby(node.x,node.z,34):~uint64_t(0);
+            for(int j=0;j<count;j++)if(j!=i&&(candidates&(uint64_t(1)<<j))){
                 auto& other=previous[j];
                 yield(other.pos,other.f,other.f*other.speed);
             }
@@ -793,6 +811,16 @@ inline void city(Ogre::SceneManager* scene,const RoR::TerrainPtr& land,V player,
             for(auto& w:walkers){
                 auto d=w.position()-car.pos;
                 if(std::abs(d.dotProduct(car.f))<half&&std::abs(d.dotProduct(right))<(bus?1.22f:bike?.35f:.9f))overlap++;
+            }
+        }
+        if(draw&&car.pos.squaredDistance(player)<1600){
+            Footprint ego{player.x,player.z,heading.x,heading.z,2.27f,.89f,velocity.x,velocity.z};
+            Footprint other{car.pos.x,car.pos.z,car.f.x,car.f.z,half,bike?.35f:bus?1.22f:.9f,
+                            car.f.x*car.speed,car.f.z*car.speed};
+            float first;
+            if(ego.overlap(other,1.5f,first)&&first<snapshot.ttc){
+                snapshot.ttc=first;snapshot.conflictId=i;snapshot.cyclist=bike;
+                snapshot.braking=dt>0&&previous[i].speed-car.speed>3.f*dt;
             }
         }
         if(car.pos.squaredDistance(player)<100 && snapshot.count<50)
