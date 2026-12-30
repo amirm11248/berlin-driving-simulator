@@ -19,6 +19,12 @@ int main(){
     assert(restoring(.4f,45,1200,0,-.5f)<leftward);
     assert(restoring(.4f,6,1200,0,0)<leftward);
     FrontAxle turn{-50,1300,1500,0,0};
+    SteeringFeel physical;
+    for(int i=0;i<50;i++)physical.update(0,40,.005,.05,.2,.3,turn,0,true);
+    assert(physical.level>0);
+    assert(!physical.update(0,0,.005,.05,.2,.3,turn,0,true));
+    assert(physical.update(0,40,.005,.05,.2,.3,turn,0,true)>0);
+    assert(!physical.update(0,40,.005,.05,.2,.3,{0,0,0,0,0},0,true));
     SteeringFeel feel;
     for(int i=0;i<60;++i)assert(!sample(feel,turn,0));
     for(int i=0;i<90;++i){

@@ -73,6 +73,11 @@ struct SteeringFeel {
         }
         float torque=base+roadChannel;
         clipped=std::abs(torque)>=1;
+        // The firmware damper owns stationary resistance. Do not retain
+        // earlier rack torque through a stop or loss of both front contacts.
+        if(physical&&(contact<=0||(rolling<=0&&reportRate==0))){
+            level=0;limited=false;return 0;
+        }
         int target=int(32767*clamp(gain,0,.75f)*clamp(torque,-1,1));
         int delta=std::max(1,int(5400*dt*std::max(1.f,gain/.05f)));
         limited=std::abs(target-level)>delta;
