@@ -3,6 +3,15 @@
 #include <cstdio>
 using namespace School;
 int main(){
+    Stream stream;
+    stream.submit({},0);assert(stream.arm());
+    for(int bits:{1,1,0,2,3}){
+        stream.raw.gates=bits;
+        stream.submit({},stream.reportTime+.003);
+    }
+    assert(stream.count==4&&stream.edges[0].gates==1&&stream.edges[1].gates==0&&
+        stream.edges[2].gates==2&&stream.edges[3].gates==3);
+    stream.disconnect();assert(!stream.count&&!stream.armed);
     Manual m;
     Controls c;
     assert(m.changed(2)&&m.blocked(2,c,30,3000,1800,6200,true)&&m.rasp>0);

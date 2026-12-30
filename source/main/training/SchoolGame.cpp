@@ -595,7 +595,22 @@ bool drive(ActorPtr a,float frame){
             auto blink=flag==Left?BLINK_LEFT:BLINK_RIGHT;
             a->setBlinkType(a->getBlinkType()==blink?BLINK_NONE:blink);
         }
-        if(direct&&hPattern&&!automatic)continue;
+        if(direct&&hPattern&&!automatic){
+            if(edge.gates>=0){
+                int next=gate(edge.gates);
+                if(next< -1||next>e->getNumGears()){
+                    if(model.active)model.box.reject(Transmission::Invalid);
+                    manual.lastGate=-2;
+                }else if(manual.changed(next)){
+                    // A real lever crosses neutral on the way to its gate.
+                    // Preserve the second edge if both arrived in one frame.
+                    if(model.active&&model.box.phase==Transmission::Unload&&!model.box.target&&next)
+                        model.box.cancel();
+                    manualShift(a,next,edge.at,time,true);
+                }
+            }
+            continue;
+        }
         int request=edge.press&(Up|Down|Neutral);
         if(!direct&&(edge.press&Reverse))request=Reverse;
         if(!request||request==(Up|Down))continue;
@@ -692,9 +707,6 @@ bool drive(ActorPtr a,float frame){
             int next=gearbox.select(gear,e->getNumGears(),e->getRPM(),speed,c.gas,c.brake,dt);
             if(next!=gear){e->setManualClutch(1);e->shiftTo(next);gearbox.pedal=1;}
             c.clutch=gearbox.clutch(e->getGear(),speed,c.gas,c.brake,dt,e->getRPM());
-        }else if(direct&&hPattern){
-            int next=gate(wheel.input.raw.gates);
-            if(manual.changed(next))manualShift(a,next,c,time,true);
         }
         if(!automatic&&e->isRunning()){
             auto hint=manual.update(dt,c,e->getGear(),speed,e->getRPM(),std::max(1.f,e->getIdleRPM()),
@@ -708,7 +720,8 @@ bool drive(ActorPtr a,float frame){
         if(seenReject){
             auto why=model.box.failure;
             if(why==Transmission::Drag||why==Transmission::Interrupted)manual.rasp=.6f;
-            warning=why==Transmission::Direction?"Stop before changing direction":
+            warning=why==Transmission::Invalid?"Invalid gate. Return to neutral.":
+                why==Transmission::Direction?"Stop before changing direction":
                 why==Transmission::Busy?"Shift in progress. Reselect.":
                 why==Transmission::Timeout?"Synchronizer timed out. Reselect.":"Clutch dragging. Disengage and reselect.";
             until=time+2;

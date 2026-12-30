@@ -129,7 +129,7 @@ struct Instructor {
         mark(7,drive&&v>1&&f.park&&f.torque>20);
         bool lug=drive&&coupled&&f.gear>1&&rpm<1200&&c.gas>.43f&&f.torque>25;
         mark(8,lug&&f.acc>=-.25f);mark(15,lug&&f.acc<-.25f);
-        mark(9,drive&&f.gear>0&&f.gear<f.top&&rpm>5000&&c.gas>.1f&&c.gas<.65f);
+        mark(9,drive&&coupled&&std::abs(f.slip)<150&&f.gear>0&&f.gear<f.top&&rpm>5000&&c.gas>.1f&&c.gas<.65f);
         bool miss=f.rejected!=last.rejected;
         if(miss)++failed;
         bool interrupted=f.reason==Transmission::Interrupted||f.reason==Transmission::Timeout;

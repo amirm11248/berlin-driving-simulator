@@ -48,7 +48,7 @@ struct Calibration {
     }
 };
 enum Button {Start=1,Park=2,Neutral=4,Reverse=8,Up=16,Down=32,Menu=64,View=128,Right=256,Left=512};
-struct Edge { int press; Controls at; double time; };
+struct Edge { int press; Controls at; double time; int gates=-1; };
 struct Stream {
     Controls last;
     Raw raw;
@@ -59,9 +59,9 @@ struct Stream {
     int killMask=Up|Down;
     bool kill=false;
     Edge edges[32];
-    int count=0;
+    int count=0,lastGates=0;
     void flush(){count=0;armed=false;blocked=false;}
-    void disconnect(){flush();seen=false;last={};raw={};seq=0;++generation;}
+    void disconnect(){flush();seen=false;last={};raw={};lastGates=0;seq=0;++generation;}
     bool arm(){if(!seen||!last.neutral())return false;overflow=false;armed=true;return true;}
     void submit(Controls c,double time){
         double dt=time-reportTime;
@@ -73,6 +73,8 @@ struct Stream {
         }
         int press=c.buttons&~last.buttons;
         if(killMask&&(c.buttons&killMask)==killMask)press&=~killMask;
+        int gates=raw.gates!=lastGates?raw.gates:-1;
+        lastGates=raw.gates;
         last=c;seen=true;++seq;
         if(!armed)return;
         if(!(c.buttons&(Up|Down)))blocked=false;
@@ -81,9 +83,9 @@ struct Stream {
             for(int i=0;i<count;i++)edges[i].press&=~(Up|Down);
         }
         if(blocked)press&=~(Up|Down);
-        if(!press)return;
+        if(!press&&gates<0)return;
         if(count==32){overflow=true;flush();return;}
-        edges[count++]={press,c,time};
+        edges[count++]={press,c,time,gates};
     }
 };
 struct Selector {
