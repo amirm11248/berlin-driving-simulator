@@ -502,8 +502,10 @@ void Engine::UpdateEngine(float dt, int doUpdate)
     // update clutch torque
 #ifdef ROR_FAHRSCHULE
     static const bool school = std::getenv("FAHRSCHULE") && !std::getenv("SCHULE_STOCK_CLUTCH");
-    const auto car=school?School::vehicle(m_actor->ar_filename):School::Vehicle{};
-    if (school && m_cur_gear && car.supported(m_actor->getNodeCount(),m_actor->ar_num_wheels) && m_auto_mode == SimGearboxMode::MANUAL)
+    static const bool experimental=std::getenv("SCHULE_CLUTCH")!=nullptr;
+    const bool useCurve=school && (experimental || m_actor->ar_filename=="compact.truck");
+    const auto car=useCurve?School::vehicle(m_actor->ar_filename):School::Vehicle{};
+    if (useCurve && m_cur_gear && car.supported(m_actor->getNodeCount(),m_actor->ar_num_wheels) && m_auto_mode == SimGearboxMode::MANUAL)
     {
         const float ratio = m_gear_ratios[m_cur_gear + 1];
         const float input=getInputShaftRPM();
