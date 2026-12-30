@@ -1,10 +1,13 @@
-# Implementation log
-Base work 0126045fbef884d342d2da03f3b48ec340f07ed2, clean. Only local branch available.
-Read entire 42,312 byte brief. Linux, no Apple SDK or physical wheel.
-Content 33aaec4ad230ddf9280342887b1ea4ea582fafc9 uninitialized. g920-mac 84674afa6722093995b45f1a6609f5133149561f checked out externally.
-Baseline tools/fahrschule/test failed at clang++ missing. Next run portable C++17 mock suite.
-Pending Mac release build with ROR_FAHRSCHULE, active A/B and soak, driver and motor checks.
-Portable baseline passed all nine programs with c++ -std=c++17 -DSCHOOL_MOCK. bench --self-test passed. Native route untested.
-After 681ddf1: per-actor windows, explicit motor arming, rate and worker safety. Portable suite passed including cleanup failures, 20/30/60 RMS 0.000025 (synthetic only). Next native build, sign/expiry checks and presentation traces.
-Through 8ff8e98: tested absolute deadline model, hysteresis, heat/hold bounds, spatial lane and five grades. Added signed practice, bay entry, route and snapshot review. Portable test covers 260 synthetic perpendicular encounters twice each, not native district traffic. Next profile integration, native instrumentation and documentation.
-After fc692e6: pinned content initialized, generated both rigs, Linux OpenAL loopback passed, 65 ms transfer interruption passed. Extracted district update for portable runs. Initially 46/200 approaches with overlapping agents. After extending checks past stop line, original 200 and 200 remixed approaches had zero recorded overlaps, no red entries or blocked approaches, and matched indexed positions. Next run native visibility checks, evaluate longer routes and write handoff.
+# Fahrschule progress
+
+Implementation through d6c670f8bfae57d5aa6623e275b404f61701feb0 on work. Base 0126045fbef884d342d2da03f3b48ec340f07ed2. The handoff documentation follows the implementation. The complete attached masterplan was read before edits.
+
+- 01–03. Added mock and seeded runners, motor ownership and explicit arming, solver windows, HID timing, fault injection and open-loop controls.
+- 04 and 10. Added opt-in pacing, scenery batches and traffic index, thermal fallback, timing reports, profile backups and sequential suite. No measured M1 optimization claim.
+- 05–07. Added reference compact, contact and hydro diagnostics, grip-limited hold, optional clutch, idle and hill tools, road strip and channel plots. Accord remains default.
+- 08–09. Added seat and mirror adjustments, signed observation, German route and drills, parking and hill practice, traffic checks, schematic review and optional audio.
+- Portable validation passed. See [validation](VALIDATION.md) for exact evidence, failures corrected, measurement scope and recovery.
+
+**Current blocker.** `tools/fahrschule/validate --mac --soak` exits 1 with `Native suite requires macOS` on this Linux host. Next run the native suite on Apple Silicon with motor disarmed. Fix build or fixture failures before evaluating quality. Then perform the separate [G920 checklist](FFB.md) and driver ratings.
+
+**Open implementation work.** Full physical steering and tyre calibration, matched vehicle tables, advanced traffic perception and occlusion, controlled error families including hidden hazards, roadworks and emergency vehicles, complete scene replay and checkpoint restoration, validated differentiated power tiers, native latency and energy measurements remain open. Weather variants await daytime validation. The current record covers the first event in a schematic view. There is no verified 60 FPS or high-force profile.

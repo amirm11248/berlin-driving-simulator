@@ -26,6 +26,7 @@ Open **Berlin Free Drive.command** in the repository folder. City launchers star
 | Reverse | Hold Y in neutral with clutch and brake for half a second at rest | Same |
 | Parking brake | P | B |
 | Indicators | J and L, tap again to cancel | LSB and RSB |
+| Look back from the seat | Hold R | D-pad up |
 | Rear parking camera | Hold B | D-pad down |
 | Shoulder checks | Hold A or D in the cockpit | D-pad left or right |
 | Cockpit and chase view | V | View |
@@ -39,7 +40,7 @@ The three input bars show clutch, brake and accelerator. Start in neutral with t
 
 **H-pattern.** In manual mode, enable the shifter only with a Driving Force lever attached to the G920. Press the clutch pedal before changing gates. Reverse requires the brake at rest. The decoder recognises six forward positions and reverse, but the car can select only its own ratios. Disable the option to restore the paddles.
 
-**Power.** The default window is 1280 × 800 with 2× antialiasing. Graphics and power in M offers a 30 or 60 FPS cap, city draw distance and mirror refresh. Window size changes after resuming and relaunching. At elevated macOS thermal pressure the cap drops to 30 FPS, then 24 FPS with 10 FPS mirrors. Critical pressure pauses driving. Mirror views stop updating while paused. macOS reports a thermal state, not a component temperature.
+**Power.** Start at 1280 × 800, 2× antialiasing and 30 FPS. In M, open Graphics and power. Manual and Diagnostic respect the selected cap. Cool and Balanced currently both request 30. Smooth requests 60 and is experimental. Auto cap fallback can reduce 60 to 30. Critical thermal pressure pauses driving. Changes to resolution take effect after resuming and relaunching. See [performance](PERFORMANCE.md).
 
 **Practice.** Open M while stopped. Choose an exercise, select Start / retry exercise and resume. Stop for 1.4 seconds to see a result. Choose Free drive and Clear exercise to dismiss it. The exercises use view buttons as a proxy for checking surroundings.
 
@@ -49,15 +50,21 @@ The three input bars show clutch, brake and accelerator. Start in neutral with t
 | Parallel | Reverse, finish within 6 degrees of the kerb and leave at most 52 cm. |
 | Forward bay | Enter forward and finish with the entire estimated footprint inside the lines. The far row of each surface lot is angled. |
 | Turn around | Check the view and signal. Avoid junctions, the tram corridor, the one-way segment and divided lanes. |
-| Emergency stop | Reach 30 km/h on a clear straight. Wait for the cue, then brake fully. The score uses time to first pedal movement and maximum braking. |
+| Reverse bay | Enter backwards, keep the corners clear of neighbouring spaces and finish inside one bay. |
+| Hill start | Face uphill on the garage ramp. Move over 3 m with at most 30 cm rollback. Try with the parking brake first. Optional Berganfahrhilfe holds briefly. |
+| Emergency stop | Reach 30 km/h on a clear straight. Wait for the cue, then brake fully. The score uses time to first pedal movement and maximum braking. Deceleration is also tracked. |
+
+For a longer drive, select Geführte Fahrt or Prüfungsfahrt in M at Berlin Free Drive. For one task, choose Einzelaufgabe near a suitable location. Stop and open Auswertung und Wiederholung for the timeline. See [training](TRAINING.md).
 
 Contact during a scored attempt counts against it. Kerb clearance assumes the local street grid. The scorer cannot verify every driveway or see a real head movement. Its timing thresholds are practice targets.
 
 The settings menu saves driving preferences on resume in the separate Fahrschule Berlin profile under Library/Application Support. Choose seat height, field of view, keyboard steering rate, brake and indicator volume, map and warnings. Turn mirrors off if frame times rise. Full range maps the G920 input span to 450 degrees each way on the cockpit wheel. The steering linkage is still the community car's model. Select short travel during calibration for a smaller comfortable range.
 
-**G920 setup.** Secure the wheel and close other wheel software first. A saved calibration selects the G920 automatically. Otherwise open M, choose Calibrate wheel and follow the steering and pedal prompts. Stop turning if you feel resistance. Center the wheel and release the pedals before resuming. Connecting clears existing effects and can leave the centering spring off until a power cycle.
+**G920 setup.** Secure the wheel and close other wheel software first. A saved calibration selects the G920 automatically. Otherwise open M, choose Calibrate wheel and follow the steering and pedal prompts. Stop turning if you feel resistance. Center the wheel and release the pedals before resuming. Arming motor output releases existing effects and can leave the centering spring off until a power cycle.
 
-**Force feedback** defaults to 50%. Adjust strength in M. Press F8 to disable motor output and use the checkbox in settings to turn it back on. With the car parked, turning the wheel should feel heavier while it moves. The wheel can stay still off center. While driving, steering effort follows the simulated steering linkage and front tire contact.
+**Force feedback is disarmed at launch.** Input works without motor output. The saved strength slider alone cannot start the motor. Read [wheel safety and recovery](FFB.md) before any supervised test. Keep power within reach. F8 or the selected wheel emergency chord disarms. The initial command ceiling is 5% even with a higher slider setting. Do not enable stronger commands before physical sign, stop and expiry checks.
+
+Use **Restore pre-upgrade preferences** in M if a backup exists. **Restore driving defaults** resets driving options and disarms. Neither action restores pedal calibration. See [validation and migration](VALIDATION.md).
 
 ## What the simulator checks
 
@@ -77,7 +84,7 @@ The cobbled stretch on the third east-west street from the north has a 7 km/h pr
 
 ## Development
 
-Run `tools/fahrschule/test` for portable checks. After building, run `tools/fahrschule/check-city` for native captures, the 180-second traffic simulation, gear sequence, stop and OpenAL checks. Run `tools/fahrschule/smoke left`, `right` and `recovery` separately. For the emergency stop and stability tests use `SCHULE_PAD=accord tools/fahrschule/smoke abs` and repeat with `swerve`. Native tests share a separate automation home, so run them sequentially. Results stay in the sibling .build directory.
+Run `tools/fahrschule/validate` for portable checks or `tools/fahrschule/validate --mac --soak` on an Apple Silicon Mac. Read [validation](VALIDATION.md) and [vehicle assumptions](PHYSICS.md) first. After building, run `tools/fahrschule/check-city` for native captures, the 180-second traffic simulation, gear sequence, stop and OpenAL checks. Run `tools/fahrschule/smoke left`, `right` and `recovery` separately. For the emergency stop and stability tests use `SCHULE_PAD=accord tools/fahrschule/smoke abs` and repeat with `swerve`. Native tests share a separate automation home, so run them sequentially. Results stay in the sibling .build directory.
 
 The sign atlas is included. To regenerate it, run tools/fahrschule/signs.py with Python and Pillow on macOS. See [asset provenance](evidence.md) and [upstream revisions](baseline.md). Third-party mod archives and local captures are excluded from this repository.
 
@@ -87,6 +94,10 @@ Run `tools/fahrschule/check-audio` after building to render the cabin and street
 
 Run `tools/fahrschule/check-starts` separately to open the other six launchers with a stationary sequence of manual shifts. The captures and logs are written outside the checkout alongside the city test results.
 
+## Historical measurements before this revision
+
+These observations come from earlier builds. The revised application has no M1 or physical wheel sign-off yet.
+
 On the development M1, the 5,400-step stationary traffic check recorded 20 green signal entries, no red or red-plus-amber entries, 327 completed pedestrian crossings and no sampled pedestrian overlaps with the road vehicles. Counts include the same people crossing repeatedly. This test does not check tram collisions, every car-to-car encounter or player behavior.
 
 Run `tools/fahrschule/handling mistakes auto stop50 circle skid` for the clear test pad and `tools/fahrschule/check-road` for the three road features. Separate physical tests used short G920 pulses with a motion cutoff. Do not leave a free-spinning wheel where anyone can touch it.
@@ -95,7 +106,7 @@ Full braking from about 50 km/h took 12.0 m after pedal application. The outer f
 
 The mirror test checks nominal horizontal road coverage against the near and far exterior targets in [UN Regulation 46, Class III](https://eur-lex.europa.eu/eli/reg/2014/46/oj/eng/pdf#page=24). It does not measure glass curvature, driver eye position or occlusion on a physical car. Use the shoulder views to check blind spots.
 
-## Local test notes
+### Historical local test notes
 
 - The G920 accepted short positive and negative commands and returned to idle. At the same gain, simulated front slip reduced motor demand from about 4,350 to 1,600. Movement fell from 50–82 encoder counts to 0–2. The test used the physical wheel with synthetic load and slip inputs.
 - The measured peak hub speeds over the rails, cobbles and pothole were 0.18, 0.09 and 0.19 m/s. Replaying brief samples produced different commands but no measurable movement of the resting wheel. Tactile feedback in the hands remains unverified.
