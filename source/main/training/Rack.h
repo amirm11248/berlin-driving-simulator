@@ -23,13 +23,19 @@ struct Contact {
         longitudinal+=b.longitudinal*k;rolling+=b.rolling*k;nodes+=b.nodes*k;
     }
 };
+inline float idealMoment(float stressN,float refM,float factor){
+    // L = refM * (1 - 0.96 * factor * theta / radians(450)).
+    return stressN*refM*factor*.96f/7.853981634f;
+}
 struct RackSample {
     uint64_t generation=0,tick=0,serial=0;
     int actor=-1;
     double published=0;
     float rack=0,seconds=0,speed=0,steer=0;
+    // Virtual work for ideal direction-only hydros, before compliance.
+    float idealNm=0,roadAngle=0;
     Contact left,right;
-    bool valid()const{return left.valid()&&right.valid()&&std::isfinite(speed+steer+rack)&&seconds>0&&seconds<=.01f;}
+    bool valid()const{return left.valid()&&right.valid()&&std::isfinite(speed+steer+rack+idealNm+roadAngle)&&seconds>0&&seconds<=.01f;}
 };
 struct RackBuffer {
     std::mutex lock;
@@ -63,11 +69,13 @@ struct RackWindow {
         }
         sum.tick=++tick;
         sum.seconds+=dt;sum.rack+=s.rack*dt;sum.speed+=s.speed*dt;sum.steer+=s.steer*dt;
+        sum.idealNm+=s.idealNm*dt;sum.roadAngle+=s.roadAngle*dt;
         sum.left.add(s.left,dt);sum.right.add(s.right,dt);
         if(sum.seconds<.00499f)return;
         auto out=sum;
         float k=1/sum.seconds;
         out.rack*=k;out.speed*=k;out.steer*=k;
+        out.idealNm*=k;out.roadAngle*=k;
         out.left={};out.right={};out.left.add(sum.left,k);out.right.add(sum.right,k);
         bus.publish(out);
         sum={};sum.actor=s.actor;sum.generation=s.generation;

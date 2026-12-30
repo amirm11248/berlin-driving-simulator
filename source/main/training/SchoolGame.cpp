@@ -532,6 +532,8 @@ bool drive(ActorPtr a,float frame){
                     axle=axleFrom(window);
                     level=replayWindow(preview,window,NAN,feedback.gain,feedback.damping,feedback.detail,feedback.physical);
                     if(std::getenv("SCHULE_FIXTURE")||std::getenv("SCHULE_SWEEP")){
+                        fprintf(stderr,"LINKAGE,%llu,%.5f,%.5f,%.5f\n",(unsigned long long)window.tick,
+                            window.steer*450,window.roadAngle/Optics::rad,window.idealNm);
                         for(auto contact:{&window.left,&window.right}){
                             fprintf(stderr,"CONTACT,%llu,%d,%.3f,%.3f,%.3f,%.5f,%.5f,%.5f,%.5f,%.5f,%.4f,%.4f\n",
                                 (unsigned long long)window.tick,contact==&window.right,contact->normal,contact->longitudinalN,
@@ -931,6 +933,7 @@ static void setup(){
                 ImGui::Checkbox("Allow selected strength above 5% this session",&fullStrength);
                 ImGui::SliderFloat("Road texture",&feedback.detail,0,.5);
                 ImGui::SliderFloat("Damping",&feedback.damping,0,.6);
+                ImGui::TextDisabled("900 deg input, 96%% command. Linkage ratio varies.");
                 ImGui::Checkbox("Experimental mechanical rack",&feedback.physical);
                 if(ImGui::Button("Quiet texture"))feedback.detail=0;
                 if(motorArmed&&feedback.mode==Feedback::Free)ImGui::TextUnformatted("Motor armed. F8 disarms.");

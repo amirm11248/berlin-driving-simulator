@@ -46,6 +46,8 @@ static std::vector<std::array<float,3>> scriptAt(int fps){
 }
 int main(){
     assert(scriptAt(20)==scriptAt(30)&&scriptAt(60)==scriptAt(30));
+    assert(idealMoment(100,1,.145f)==-idealMoment(100,1,-.145f));
+    assert(std::abs(idealMoment(100,1,.145f)*7.853981634f-13.92f)<.001f);
     Deadline d;double clockTime=1;
     for(int i=0;i<300;i++)clockTime=d.next(clockTime,clockTime+.012,1./30)+.002;
     assert(std::abs(clockTime-11.002)<1e-6);

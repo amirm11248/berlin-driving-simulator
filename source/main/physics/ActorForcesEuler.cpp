@@ -139,14 +139,20 @@ void Actor::CalcForceFeedback(bool doUpdate)
         }
 
 #ifdef ROR_FAHRSCHULE
-        auto beforeRack = m_force_sensors.accu_hydros_forces;
+        float virtualMoment=0,instantRack=0;
 #endif
         for (hydrobeam_t& hydrobeam: ar_hydros)
         {
             beam_t* beam = &ar_beams[hydrobeam.hb_beam_index];
             if ((hydrobeam.hb_flags & (HYDRO_FLAG_DIR | HYDRO_FLAG_SPEED)) && !beam->bm_broken)
             {
-                m_force_sensors.accu_hydros_forces += hydrobeam.hb_speed * beam->refL * beam->stress;
+                const float contribution=hydrobeam.hb_speed * beam->refL * beam->stress;
+                m_force_sensors.accu_hydros_forces += contribution;
+#ifdef ROR_FAHRSCHULE
+                instantRack+=contribution;
+                if((hydrobeam.hb_flags&HYDRO_FLAG_DIR)&&!hydrobeam.hb_anim_flags)
+                    virtualMoment+=School::idealMoment(beam->stress,hydrobeam.hb_ref_length,hydrobeam.hb_speed);
+#endif
             }
         }
 #ifdef ROR_FAHRSCHULE
@@ -158,7 +164,8 @@ void Actor::CalcForceFeedback(bool doUpdate)
             School::RackSample sample;
             sample.actor=getInstanceId();
             sample.generation=School::rackBus().generation;
-            sample.rack=(m_force_sensors.accu_hydros_forces-beforeRack)/ar_hydros.size();
+            sample.rack=instantRack/ar_hydros.size();
+            sample.idealNm=virtualMoment;
             sample.steer=ar_hydro_dir_command/.96f;
             auto hub=[&](int i){
                 auto& w=ar_wheels[i];
@@ -186,6 +193,7 @@ void Actor::CalcForceFeedback(bool doUpdate)
                 if(axle.dotProduct(right)<0)axle=-axle;
                 auto longitudinal=normal.crossProduct(axle).normalisedCopy();
                 auto v=w.wh_axis_node_0->Velocity.midPoint(w.wh_axis_node_1->Velocity);
+                sample.roadAngle+=.5f*std::atan2(longitudinal.dotProduct(right),longitudinal.dotProduct(forward));
                 c.rise=v.dotProduct(normal);
                 auto lateral=longitudinal.crossProduct(normal);
                 c.lateral=v.dotProduct(lateral);
@@ -1782,7 +1790,7 @@ void Actor::CalcNodes()
         reaction.normalise();
         momentum.y = 0;
         if (contacts >= 3 && reaction.y>0 && mass>0 &&
-            School::canHold(mass,std::hypot(reaction.x,reaction.z),available,momentum.length()/mass,PHYSICS_DT) && mass > 0 && momentum.squaredLength() < .0001f * mass * mass)
+            School::canHold(mass,std::hypot(reaction.x,reaction.z),available,momentum.length()/mass,PHYSICS_DT) && momentum.squaredLength() < .0001f * mass * mass)
         {
             const auto creep = momentum / mass;
             centre /= mass;
