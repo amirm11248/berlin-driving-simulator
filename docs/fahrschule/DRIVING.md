@@ -40,7 +40,7 @@ The three input bars show clutch, brake and accelerator. Start in neutral with t
 
 **H-pattern.** In manual mode, enable the shifter only with a Driving Force lever attached to the G920. Press the clutch pedal before changing gates. Reverse requires the brake at rest. The decoder recognises six forward positions and reverse, but the car can select only its own ratios. Disable the option to restore the paddles.
 
-**Power.** Start at 1280 × 800, 2× antialiasing and 30 FPS. In M, open Graphics and power. Manual and Diagnostic respect the selected cap. Cool and Balanced currently both request 30. Smooth requests 60 and is experimental. Auto cap fallback can reduce 60 to 30. Critical thermal pressure pauses driving. Changes to resolution take effect after resuming and relaunching. See [performance](PERFORMANCE.md).
+**Power.** Start at 1280 × 800, 2× antialiasing and 30 FPS. In M, open Graphics and power. Manual and Diagnostic respect the selected cap. Cool and Balanced both request 30. Cool also limits distant upper facade textures after relaunch. Smooth requests 60 and is experimental. Auto cap fallback can reduce 60 to 30. Critical thermal pressure pauses driving. Changes to resolution take effect after resuming and relaunching. See [performance](PERFORMANCE.md).
 
 **Practice.** Open M while stopped. Choose an exercise, select Start / retry exercise and resume. Stop for 1.4 seconds to see a result. Choose Free drive and Clear exercise to dismiss it. The exercises use view buttons as a proxy for checking surroundings.
 
@@ -120,3 +120,7 @@ The mirror test checks nominal horizontal road coverage against the near and far
 Run `tools/fahrschule/check-hold` for a 90-second city drive and stop with the clutch down and the service brake held. It compares bumper position over the last 70 seconds, checks the parking brake is off and fails if the displacement reaches 2 cm. For the longer test use `SCHULE_TEST=endurance SCHULE_POS="1086.35 2 1054" SCHULE_ROT=90 SCHULE_AUDIO=1 tools/fahrschule/launch` and capture stderr. Tests share a separate profile and should be run sequentially.
 
 In the same 20–90 s measurement window, peak bumper movement fell from 75.5 mm to 4 mm after the brake-hold correction. The final 90-second test returned 46 nominal thermal readings. The correction removes small shared horizontal and rotational velocities from grounded nodes when the brakes are applied and the engine is disengaged or off. This is a numerical approximation to static friction.
+
+## Controlled district starts
+
+Use Lieferwagen.command for the hidden pedestrian, Baustelle.command for oncoming traffic at the barriers and Blaulicht.command for a crossing vehicle with blue lights only. Each isolates one encounter from ordinary traffic. In M choose Vom Startpunkt wiederholen to retry from the original spawn. Set SCHULE_SEED to vary the other actor’s pace and response delay.

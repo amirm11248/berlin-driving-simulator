@@ -2,7 +2,7 @@
 
 **Pending Mac application run.** There is no measured M1 gain or energy result for this revision. The earlier approximately 28 FPS at a 30 cap came from a mostly stopped drive. It cannot serve as an active comparison.
 
-Keep Manual at 30 for first use. Cool 30 and Balanced 30 currently have the same cap and retain selected graphics. Smooth 60 is experimental. Diagnostic respects manual cap. Auto cap fallback is optional. Pacing.h samples 120-frame windows, responds to serious thermal state or sustained over-budget p95 and waits for 60 s of nominal headroom to restore. The fallback can cap 60 at 30. Critical state pauses interactive driving and aborts timed runs. Paused interactive menus request at most 20 FPS. No automatic cosmetic ladder is validated.
+Keep Manual at 30 for first use. Cool 30 limits upper facade textures to nearby tiles after relaunch. Balanced 30 retains full detail. Smooth 60 is experimental. Diagnostic respects manual cap. Auto cap fallback is optional. Pacing.h samples 120-frame windows, responds to serious thermal state or sustained over-budget p95 and waits for 60 s of nominal headroom to restore. Auto first limits upper facade textures to tiles within 240 then 185 m, with 15 m hysteresis. A third tier can cap 60 at 30. Relaunch after enabling Auto to build the tiles. Critical state pauses interactive driving and aborts timed runs. Paused interactive menus request at most 20 FPS. No automatic cosmetic ladder is validated.
 
 ## Matched measurement on Mac
 

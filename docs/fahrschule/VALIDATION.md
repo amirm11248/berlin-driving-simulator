@@ -14,17 +14,17 @@ On an Apple Silicon Mac with Xcode tools, Homebrew, Python 3 and network access 
 tools/fahrschule/validate --mac --soak
 ```
 
-This builds and tests with automated inputs, without motor arming. Allow several hours. The Mac command stopped at the platform guard on Linux with `Native suite requires macOS`. All native results for this revision remain pending. See [performance](PERFORMANCE.md) for what the paired runs compare. The automated soak uses 30 FPS. Repeat active pairs and soak with `bench --cap 60` before evaluating Smooth 60.
+This builds and tests with automated inputs, without motor arming. Allow several hours. The Mac command stopped at the platform guard on Linux with `Native suite requires macOS`. All native results for this revision remain pending. See [performance](PERFORMANCE.md) for what the paired runs compare. The automated suite schedules separate pairs and soaks at 30 and 60 FPS.
 
 Outputs are sibling files under `../.build/validation/{portable,mac}.json` with per-step logs. Benchmark data goes to `../.build/bench`. Synthetic plots go to `../.build/synthetic-windows.svg`. Preserve these before repeating a label. Failures from the headless district test go to `../.build/district-failures.csv`. The two groups use seeds 421 through 620 with original and remixed initialization.
 
 ## Tested state and evidence
 
-Base `0126045fbef884d342d2da03f3b48ec340f07ed2` on local branch work. Tested implementation `efb6310780a8b7ae27383873c839b9234d7f4f99`. Linux x86_64 Debian GCC 14.2, C++17, pthread, Wall, Wextra, Werror, SCHOOL_MOCK. District uses O2 and a minimal headless vector implementation. No Apple SDK, physical G920, M1, calibrated force transducer or driver panel here.
+Base `0126045fbef884d342d2da03f3b48ec340f07ed2` on local branch work. Tested implementation `dd868471d6f2a370520436fc1f22f610de5dcca2`. Linux x86_64 Debian GCC 14.2, C++17, pthread, Wall, Wextra, Werror, SCHOOL_MOCK. District uses O2 and a minimal headless vector implementation. No Apple SDK, physical G920, M1, calibrated force transducer or driver panel here.
 
 | Check | Earlier result | Current result and evidence |
 |---|---|---|
-| Portable build | Hardcoded clang++ missing, then 9 original programs passed with c++ | 13 programs including district, plus generator and analysis tests passed, portable |
+| Portable build | Hardcoded clang++ missing, then 9 original programs passed with c++ | 14 programs including district, plus generator and analysis tests passed, portable |
 | District moving traffic | 46 of 200 initial seeded approaches had agent overlap | 0 of same 200 and 0 of 200 remixed, portable |
 | District stationary | Earlier Mac measurements in DRIVING.md | 5400 steps, zero reported red entries or pedestrian centre overlaps, portable |
 | Timing | No matched portable window baseline | 20/30/60 synthetic relative RMS 0.000025, 36,000 identical scripted control samples per cap, portable |
@@ -63,3 +63,7 @@ Calibration stays separate in `g920-<version>.txt` under the interactive root. T
 - Physical G920 — follow [commissioning](FFB.md) separately, with supervision and an accessible cutoff. Test transport rate, sign, expiry and faults before stronger settings.
 - Driver-rated — compare return, parking friction, reverse, split grip, texture, oscillation, sound and German task clarity. Keep untested presets off.
 - M1 — obtain active base and candidate profiles, presentation and energy data, 30 and 60 results, thermal soak, screenshot comparisons and measured bottleneck attribution. No release or performance claim follows from the portable suite.
+
+## Additional portable results
+
+240 paired scripted district exercises produced zero cautious-path contacts and 240 unsafe-path exposures. In 58 unsafe van approaches the calculated stopping margin at first visibility was negative assuming 0.75 s response and 5 m/s² braking. These use kinematic paths. The original clutch equation matched 2,424 cases. Synthetic wheel geometry tests recovered the specified hub diameter and rear cut-in and rejected incomplete circles. Native geometry, controller activity and actual stopping margins remain unmeasured.
