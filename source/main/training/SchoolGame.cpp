@@ -441,7 +441,11 @@ static Controls recording(float t,Vector3 position,Vector3 direction,float rpm){
         auto side=direction.crossProduct(Vector3::UNIT_Y);
         float angle=std::atan2(target.dotProduct(side),target.dotProduct(direction));
         v.steer=clamp(angle*1.6f,-1,1);
-        float desired=std::abs(angle)>.15f||target.length()<15?10:27;
+        // Only slow for a bend. Intermediate gates on a straight are
+        // measuring points, not junctions requiring a turn.
+        auto next=gates[(checkpoints+1)%count]-gates[checkpoints%count];
+        bool bend=next.dotProduct(direction)<.9f*next.length();
+        float desired=std::abs(angle)>.15f||(bend&&target.length()<15)?11:29;
         auto& traffic=nearby();
         V junction(64+128*std::round((position.x-64)/128),0,64+128*std::round((position.z-64)/128));
         float distance=(junction-position).dotProduct(direction)-10;
@@ -454,8 +458,10 @@ static Controls recording(float t,Vector3 position,Vector3 direction,float rpm){
             if(delta.dotProduct(direction)>0&&delta.length()<car.halfLength+4+speed*.4f&&
                std::abs(delta.dotProduct(side))<car.halfWidth+1)desired=0;
         }
-        v.gas=clamp((desired-speed)*.065f,0,.45f);
+        // Offset closed-throttle drag on the straight, lift before braking.
+        v.gas=clamp((desired-speed)*.09f+(desired>20?.27f:0.f),0,.55f);
         v.brake=clamp((speed-desired)*.08f,0,.65f);
+        if(v.brake>0)v.gas=0;
         if(desired<.25f){v.brake=.6f;v.clutch=1;}
         else if(t>5){
             // Scripted driver presses the clutch before braking below idle
