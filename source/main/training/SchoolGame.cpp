@@ -196,18 +196,21 @@ static void park(ActorPtr a){
     if(replay)graphics();
     if(replay&&std::getenv("SCHULE_FPS"))App::gfx_fps_limit->setVal(std::atoi(std::getenv("SCHULE_FPS")));
     rules()=Rules();review.clear();guide.index=0;practice={};drill={};instruction="";
+    feedback.physical=true;
+    feedback.detail=.26f;feedback.damping=.21f;
     loadSettings();
     if(replay&&std::getenv("SCHULE_PREF_TEST")){
         fprintf(stderr,"PREF gain=%.2f detail=%.2f damping=%.2f resolution=%d cap=%d range=%d mirrors=%.0f\n",
             feedback.gain,feedback.detail,feedback.damping,resolution,cap,range,mirrorRate);
+        fprintf(stderr,"MIXPREF road=%.2f engine=%.2f effects=%d details=%d\n",
+            roadVolume,engineVolume,int(visibilityEffects),int(instrumentDetails));
         if(!std::strcmp(std::getenv("SCHULE_PREF_TEST"),"write")){
             feedback.gain=.32f;feedback.detail=.41f;feedback.damping=.16f;
             resolution=0;cap=30;range=290;mirrorRate=12;
+            roadVolume=0;engineVolume=.37f;visibilityEffects=false;instrumentDetails=true;
             saveSettings();
         }
     }
-    feedback.physical=true;
-    feedback.detail=.26f;feedback.damping=.21f;
     gearbox={};cancelSignal={};
     if(replay)hillEnabled=std::getenv("SCHULE_ASSIST")!=nullptr;
     if(replay)automatic=!std::strcmp(std::getenv("SCHULE_TEST"),"auto");
@@ -256,7 +259,7 @@ static Controls keyboard(float dt){
 // Synthetic pedals exercise the same selector and real RoR simulation.
 static int checkpoints=0;
 static double lastGate=0;
-static Controls recording(float t,Vector3 position,Vector3 direction){
+static Controls recording(float t,Vector3 position,Vector3 direction,float rpm){
     Controls v;
     const char* mode=std::getenv("SCHULE_TEST");
     if(!std::strcmp(mode,"technique")){
@@ -383,6 +386,27 @@ static Controls recording(float t,Vector3 position,Vector3 direction){
         if(target>30&&t>=6&&t<6.45f){v.clutch=1;v.gas=0;if(t>6.1f)v.buttons=Up;}
         if(speed>=target)stopping=true;
         if(stopping){v.gas=0;v.brake=1;v.clutch=1;v.buttons=0;}
+        return v;
+    }
+    if(!std::strcmp(mode,"hill-start")){
+        // Scripted driver only. Preload at the bite and release the chosen
+        // brake once the clutch can carry the grade. Never set vehicle speed.
+        bool parkHold=std::getenv("SCHULE_PARK")!=nullptr;
+        bool assistHold=std::getenv("SCHULE_ASSIST")!=nullptr;
+        float grade=std::max(0.f,support.slope);
+        float release=3.64f;
+        v.buttons=0;
+        if(t<2)v.buttons=Start;
+        else if(t<2.2f)v.buttons=Up;
+        else if(parkHold?(t>=release&&t<release+.20f):t<2.4f)v.buttons=Park;
+        v.brake=t<(parkHold?2.6f:assistHold&&grade>.025f?3.1f:release)?.72f:0;
+        float bite=.39f+.52f*grade;
+        float engagement=bite*clamp((t-2.95f)/.75f);
+        if(t>release)engagement+=clamp((speed-4)/8)*(1-bite);
+        v.clutch=1-engagement;
+        float demand=.42f+grade*1.6f+(1650-rpm)*.0004f;
+        v.gas=t>2.65f?clamp(demand,0,.78f)*clamp((16-speed)/4):0;
+        if(t>=10){v.brake=.72f;v.gas=0;v.clutch=1;}
         return v;
     }
     if(!std::strcmp(mode,"open")){
@@ -557,7 +581,7 @@ bool drive(ActorPtr a,float frame){
         lateral=side.dotProduct(p-origin);
     }
     Region trainingTick("training");
-    if(!direct)keys.submit(replay?recording(time-startTime,p,f):keyboard(dt),now());
+    if(!direct)keys.submit(replay?recording(time-startTime,p,f,e->getRPM()):keyboard(dt),now());
     auto& s=source();
     if(replay&&time-startTime<.5)resume();
     if(tracing())tracer().push({"input",now(),{s.reportTime,double(s.seq),double(s.generation)}});

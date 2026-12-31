@@ -135,7 +135,7 @@ report.update(peak_rpm=max(s[3] for s in shaft),clutch_j=None if a.stock_clutch 
 if a.scenario=='brake':
     report['braking']=braking(rows,shaft,a.kmh)
     report['valid'] &= report['braking']['matched']
-if a.scenario=='hill-grid':
+if a.scenario in ('hill-grid','hill-start'):
     with log.open(errors='replace') as stream:
         samples=[list(map(float,l.split(',')[1:])) for l in stream if l.startswith('SUPPORT,')]
     if len(samples)!=len(rows):sys.exit('Incomplete support observations')
@@ -154,6 +154,11 @@ if a.scenario=='hill-grid':
     accel=[(b-a)/(u-t) for a,b,t,u in zip(speeds,speeds[1:],times,times[1:]) if u>t]
     report['peak_jerk_mps3']=max((abs(b-a)/(u-t) for a,b,t,u in zip(accel,accel[1:],times,times[1:]) if u>t),default=None)
     report['rollback_m']=max(0,max((r[2]-rows[release][2])*(-1 if a.downhill else 1) for r in rows[release:]))
+    if a.scenario=='hill-start':
+        report['uphill_progress_m']=max((r[2]-rows[release][2])*(1 if a.downhill else -1) for r in rows[release:])
+        report['valid'] &= (report['uphill_progress_m']>3 and report['rollback_m']<=.30 and not report['stalled'])
+        if a.hold=='assist' and a.grade>0 and not a.downhill:
+            report['valid'] &= report['hill_hold_s']>0
 report['options']={k:getattr(a,k) for k in ('grid','cells','deadlines','timing','stock_clutch')}
 if a.energy_j is not None:
     if not math.isfinite(a.energy_j) or a.energy_j<=0:sys.exit('invalid energy measurement')

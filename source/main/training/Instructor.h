@@ -143,7 +143,7 @@ struct Instructor {
         if(last.speed>.2f&&v<=.2f)finalStop=.12f;else finalStop=std::max(0.f,finalStop-dt);
         mark(18,comfort&&finalStop>0&&v<=.2f&&f.jerk>10&&f.pressure>.45f);
         mark(19,f.conflict&&v>8&&c.brake<.1f&&f.acc> -1);
-        mark(20,c.brake>.3f&&c.gas>.3f&&!f.shifting);mark(21,f.rotor>350);
+        mark(20,c.brake>.3f&&c.gas>.3f&&!f.shifting&&!(hill&&v<1&&f.grade*f.gear>0&&c.clutch>.45f));mark(21,f.rotor>350);
         if(f.assist)expired=1;else expired=std::max(0.f,expired-dt);
         rollback=hill&&f.gear*f.grade>0&&f.speed*f.grade<0?rollback+v*dt/3.6f:0;
         peakRollback=std::max(rollback,peakRollback);

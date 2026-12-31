@@ -4,6 +4,9 @@
 #include <cstdio>
 int main(){
     using namespace School;
+    assert(adhesionScale(100,50,.5f)==1.f);
+    assert(adhesionScale(10000,50,.5f)==.25f);
+    assert(!adhesionScale(10000,0,.5f)&&!adhesionScale(NAN,50,.5f));
     // Reference equation from the original Fahrschule school rigs (0126045).
     for(auto car:{vehicle("accord.truck"),vehicle("linde.truck")}){
         for(float ratio:{-13.455f,2.652f,14.04f})for(float rpm:{-300.f,790.f,810.f,2500.f}){

@@ -49,7 +49,8 @@ if args.mac:
     for pref in ('write','read'):
         if run('settings-'+pref,'smoke','gears',SCHULE_PREF_TEST=pref) and pref=='read':
             log=(out.parent/'gears.log').read_text(errors='replace')
-            if 'PREF gain=0.32 detail=0.41 damping=0.16 resolution=0 cap=30 range=290 mirrors=12' not in log:
+            if ('PREF gain=0.32 detail=0.41 damping=0.16 resolution=0 cap=30 range=290 mirrors=12' not in log or
+                'MIXPREF road=0.00 engine=0.37 effects=0 details=1' not in log):
                 summary['checks']['settings-read']['exit']=1
                 print('FAILED settings round trip',flush=True)
                 report.write_text(json.dumps(summary,indent=2))
@@ -66,7 +67,7 @@ if args.mac:
     for grade in (0,3,6,10,15):
         for downhill in (False,True):
             for hold in ('foot','park','assist'):
-                bench(f'hill{grade}-{hold}-{"down" if downhill else "up"}','hill-grid','--hold',hold,'--grade',str(grade),*(['--downhill'] if downhill else []))
+                bench(f'hill{grade}-{hold}-{"down" if downhill else "up"}','hill-start','--hold',hold,'--grade',str(grade),*(['--downhill'] if downhill else []))
     for kmh in (10,30,50):
         for wet in (False,True):
             for i in range(5):

@@ -26,3 +26,13 @@ inline bool canHold(float mass,float sine,float available,float drift,float dt){
     return mass>0&&dt>0&&available>0&&mass*(9.81f*std::abs(sine)+drift/dt)<=available;
 }
 }
+
+namespace School {
+// Scale a tangential sticking impulse onto the static friction disk. The
+// solver supplies normal load and the wheel brake still has to resist roll.
+inline float adhesionScale(float forceSquared,float load,float coefficient){
+    if(!(load>0&&coefficient>0&&forceSquared>0&&std::isfinite(forceSquared+load+coefficient)))return 0;
+    float limit=load*coefficient;
+    return forceSquared<=limit*limit?1.f:limit/std::sqrt(forceSquared);
+}
+}

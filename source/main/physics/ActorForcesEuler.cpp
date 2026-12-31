@@ -1804,7 +1804,7 @@ void Actor::CalcNodes()
                 auto n=w.wh_nodes[j];
                 if(!n->nd_has_ground_contact||!n->nd_last_collision_gm)continue;
                 reaction-=n->nd_last_collision_force;
-                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*std::min(ar_engine->driveModel.grip,School::gripScale(n->AbsPosition.x,n->AbsPosition.z));
+                grip+=n->nd_last_collision_force.length()*n->nd_last_collision_gm->ms*n->nd_last_collision_gm->strength*n->friction_coef*std::min(ar_engine->driveModel.grip,School::gripScale(n->AbsPosition.x,n->AbsPosition.z));
             }
             auto& brakes=ar_engine->driveModel;
             float torque=ar_brake_force*(brakes.active?brakes.pressure*brakes.rotor[i].fade(350,300):ar_brake);
@@ -1857,6 +1857,9 @@ void Actor::CalcNodes()
             Vector3 oripos = ar_nodes[i].AbsPosition;
 #ifdef ROR_FAHRSCHULE
             const auto priorForce=ar_nodes[i].Forces;
+            const bool sticking=capture&&ar_engine&&ar_engine->driveModel.active&&ar_nodes[i].nd_tyre_node&&
+                (ar_engine->driveModel.pressure>.05f||ar_parking_brake)&&std::abs(ar_wheel_speed)<.75f;
+            if(sticking)ar_nodes[i].nd_last_collision_force=Vector3::ZERO;
 #endif
             float tyreGrip=1;
 #ifdef ROR_FAHRSCHULE
@@ -1865,6 +1868,21 @@ void Actor::CalcNodes()
             bool contacted = App::GetGameContext()->GetTerrain()->GetCollisions()->groundCollision(&ar_nodes[i], PHYSICS_DT,tyreGrip);
             bool objectHit = App::GetGameContext()->GetTerrain()->GetCollisions()->nodeCollision(&ar_nodes[i], PHYSICS_DT);
 #ifdef ROR_FAHRSCHULE
+            if(sticking&&contacted!=objectHit){
+                auto& node=ar_nodes[i];
+                auto gm=node.nd_last_collision_gm;
+                Vector3 normal=-node.nd_last_collision_force;
+                float load=normal.normalise();
+                if(gm&&load>0&&normal.y>.8f&&node.nd_last_collision_slip.squaredLength()<.25f){
+                    // Replace only the smoothed tangential reaction. Use the
+                    // same normal impulse once. Free wheels can still roll.
+                    Vector3 demand=-(priorForce+node.Velocity*(node.mass/PHYSICS_DT));
+                    demand-=normal*demand.dotProduct(normal);
+                    float grip=std::min(tyreGrip,School::gripScale(node.AbsPosition.x,node.AbsPosition.z));
+                    float mu=gm->ms*gm->strength*node.friction_coef*grip;
+                    node.Forces=priorForce+normal*load+demand*School::adhesionScale(demand.squaredLength(),load,mu);
+                }
+            }
             if(capture&&(contacted||objectHit)&&i<512&&m_school_tyre[i])
                 m_school_reaction[m_school_tyre[i]-1]+=ar_nodes[i].Forces-priorForce;
             if(capture&&objectHit)++School::contacts();

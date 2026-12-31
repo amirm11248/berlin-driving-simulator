@@ -131,6 +131,11 @@
     "pad": "accord",
     "fixture": "surface"
   },
+  "hill-start": {
+    "mode": "hill-start",
+    "pad": "accord",
+    "fixture": "grade"
+  },
   "hill-grid": {
     "mode": "open",
     "pad": "accord",
