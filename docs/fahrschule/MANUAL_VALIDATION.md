@@ -52,3 +52,28 @@ Apple M1 MacBookAir10,1, 8 GiB, macOS 27.3 build 26C62 on AC. The isolated rende
 |Release during sync|5.846|3231|Running, G09, second never engaged|
 
 No measured matching road car, calibrated steering Nm, human audio rating or physical G920 sign-off is available. Follow [FFB.md](FFB.md) with a secured rig, a supervisor and accessible power cutoff. Verify sign, stop, expiry, focus and USB failure before assessing feel. The screen effects and lamp indications need driver review. The community rig provides no verified engine-dependent pump, rear wiper or rear fog mesh. A physical temperature, wear or pressure calibration would require matched measurements.
+
+## Release regression on Apple M1, 8 GiB
+
+At 7476e808918d73dd9a9abd83777a2cec7c2d6c33, 98 of 99 completed checks passed before interruption. The timed city driver stalled while braking at 95 s and completed four gates. Its replacement at 9fbd521 disengages under braking near idle, progressively releases after stops, uses the starter when needed and targets 27 km/h on straights. This only changes scripted route inputs. Use tools/fahrschule/validate --mac --city-only --soak to rerun that portion and generate mac-city.json separately.
+
+|Phase|Native observations|Outstanding evidence|
+|---|---|---|
+|A, B|Portable suite, manual and stock clutch, technique, reverse, recovery, mistakes and automatic passed.|Matching vehicle torque and coast-down data|
+|C|30 controlled launches across both directions, five grades and three brake strategies passed without stalls. Maximum reported rollback rounded to 7 mm. Median grade on 15% descent about −14.74%. Stationary drift 5.2 mm in hold test.|Real grade and tyre calibration|
+|D|Loopback, road checks and mock steering passed.|Physical wheel sign and subjective sound|
+|E|Technique traces and portable event tests passed.|False positive rates with learner drivers|
+|F|Settings write and read passed including explicit mute. Six start locations loaded.|Visual and control review on fitted vehicles|
+|G|Short cap sweeps, city traffic and both vehicles' circles ran.|Sustained pacing assessed separately|
+
+The hold test follows the correction to low-speed tyre forces. Hill-start uses a controlled release, distinct from the open-loop hill-grid stress case. These are simulation measurements. The table gives minimum, median and maximum distance in metres from five matched runs per cell. Reduced grip is a simulated road condition.
+
+|km/h|Dry|Reduced grip|
+|---:|---|---|
+|10|0.423 / 0.432 / 0.441|0.788 / 0.789 / 0.794|
+|30|4.107 / 4.132 / 4.142|6.889 / 6.912 / 6.937|
+|50|11.326 / 11.375 / 11.414|19.605 / 19.649 / 19.736|
+
+## Installation
+
+The installed ARM64 build at 2b87495ad50c952c0df86e1e8b4743b402c7267e passed 22 portable checks. Changes since the measured physics revision affect scripted route controls and validation only. The original city fixture at e59124e reached 14 gates but failed the 60 s progress criterion at 68.3 s. The separate instrumented fixture retains those gates and adds intermediate samples. Map and endurance reruns were stopped at the user's request. Sustained frame pacing remains unverified. Both executable architectures, the installed game UUID against the build, and the deep bundle signature were verified.
