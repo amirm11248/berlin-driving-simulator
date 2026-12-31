@@ -9,13 +9,15 @@ out.mkdir(parents=True,exist_ok=True)
 parser=argparse.ArgumentParser()
 parser.add_argument('--mac',action='store_true',help='build release and run native Mac tests')
 parser.add_argument('--soak',action='store_true',help='include three 10-minute pairs and a 45-minute run at each of 30 and 60 FPS')
+parser.add_argument('--city-only',action='store_true',help='repeat city benchmarks after building and testing portable components')
 args=parser.parse_args()
+if args.city_only and not args.mac:sys.exit('Use --mac with --city-only')
 if args.mac and sys.platform!='darwin':sys.exit('Native suite requires macOS')
 if args.soak and not args.mac:sys.exit('Use --mac with --soak')
 env={k:v for k,v in os.environ.items() if not k.startswith('SCHULE_')}
 summary=dict(schema=1,platform=platform.platform(),hardware='pending',energy='unknown',
              commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),checks={})
-report=out/('mac.json' if args.mac else 'portable.json')
+report=out/('mac-city.json' if args.city_only else 'mac.json' if args.mac else 'portable.json')
 def run(name,cmd,*params,**settings):
     print(name,flush=True)
     path=out/(name+'.log')
@@ -41,6 +43,9 @@ if run('portable','test'):
         checks=[line for line in log.splitlines() if line.startswith('PASS ')])
     report.write_text(json.dumps(summary,indent=2))
 if args.mac:
+    def bench(label,scene,*opts):
+        return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
+if args.mac and not args.city_only:
     for name in ('check-audio','check-city','check-road','check-starts','check-hold'):run(name,name)
     run('technique','technique.py')
     for mode in ('left','right','recovery','reverse'):run(mode,'smoke',mode)
@@ -54,8 +59,6 @@ if args.mac:
                 summary['checks']['settings-read']['exit']=1
                 print('FAILED settings round trip',flush=True)
                 report.write_text(json.dumps(summary,indent=2))
-    def bench(label,scene,*opts):
-        return run(label,'bench','--scenario',scene,'--ffb','mock','--label',label,*opts)
     for scene in ('compact','reverse','tram','garage','roundabout','surface-lane','van','works','response'):bench(scene,scene)
     for car in ('accord','compact'):
         for side in ('left','right'):
@@ -72,6 +75,7 @@ if args.mac:
         for wet in (False,True):
             for i in range(5):
                 bench(f'brake{kmh}-{"wet" if wet else "dry"}-{i}','brake','--kmh',str(kmh),*(['--wet'] if wet else []))
+if args.mac:
     bench('timed-city','city-active','--minutes','4','--timing')
     for distance in (0,185,240):
         bench(f'tiles-{distance}','city-active','--minutes','4','--cells','--facades',str(distance))

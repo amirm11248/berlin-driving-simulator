@@ -441,7 +441,7 @@ static Controls recording(float t,Vector3 position,Vector3 direction,float rpm){
         auto side=direction.crossProduct(Vector3::UNIT_Y);
         float angle=std::atan2(target.dotProduct(side),target.dotProduct(direction));
         v.steer=clamp(angle*1.6f,-1,1);
-        float desired=std::abs(angle)>.15f||target.length()<15?10:21;
+        float desired=std::abs(angle)>.15f||target.length()<15?10:27;
         auto& traffic=nearby();
         V junction(64+128*std::round((position.x-64)/128),0,64+128*std::round((position.z-64)/128));
         float distance=(junction-position).dotProduct(direction)-10;
@@ -457,7 +457,14 @@ static Controls recording(float t,Vector3 position,Vector3 direction,float rpm){
         v.gas=clamp((desired-speed)*.065f,0,.45f);
         v.brake=clamp((speed-desired)*.08f,0,.65f);
         if(desired<.25f){v.brake=.6f;v.clutch=1;}
-        else if(t>5)v.clutch=clamp(.65f-speed*.1f);
+        else if(t>5){
+            // Scripted driver presses the clutch before braking below idle
+            // speed, then feeds it back through the bite on departure.
+            float launch=clamp(.64f-.025f*speed-.12f*std::max(0.f,speed-6));
+            v.clutch=(desired<8 && speed<10 && speed>desired)?1.f:launch;
+            if(rpm<650)v.clutch=1;
+            if(rpm<300){v.buttons=Start;v.brake=.6f;v.gas=0;}
+        }
         return v;
     }
     if(!std::strcmp(mode,"circle-left")){
