@@ -76,9 +76,9 @@ if args.mac and not args.city_only:
             for i in range(5):
                 bench(f'brake{kmh}-{"wet" if wet else "dry"}-{i}','brake','--kmh',str(kmh),*(['--wet'] if wet else []))
 if args.mac:
-    bench('timed-city','city-active','--minutes','4','--timing')
+    bench('timed-city','city-instrumented','--minutes','4','--timing')
     for distance in (0,185,240):
-        bench(f'tiles-{distance}','city-active','--minutes','4','--cells','--facades',str(distance))
+        bench(f'tiles-{distance}','city-instrumented','--minutes','4','--cells','--facades',str(distance))
     if args.soak:
         summary['pacing']={}
         for cap in (30,60):
@@ -87,12 +87,12 @@ if args.mac:
                 success=True
                 for flag in (('base','candidate') if i%2==0 else ('candidate','base')):
                     label=f'{flag}-{cap}-{i}'
-                    success &= bench(label,'city-active','--cap',str(cap),'--minutes','10',
+                    success &= bench(label,'city-instrumented','--cap',str(cap),'--minutes','10',
                                      *(['--deadlines'] if flag=='candidate' else []))
                     labels.append(label)
                 if success:run(f'pair-{cap}-{i}','bench','--compare',f'base-{cap}-{i}',f'candidate-{cap}-{i}')
             soak=f'soak-{cap}'
-            bench(soak,'city-active','--cap',str(cap),'--minutes','45')
+            bench(soak,'city-instrumented','--cap',str(cap),'--minutes','45')
             for label in labels+[soak]:
                 # Reject stale reports left by an interrupted launch with the same label.
                 if summary['checks'][label]['exit']:
